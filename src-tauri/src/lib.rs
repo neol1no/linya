@@ -1,3 +1,4 @@
+mod media;
 
 use serde::Deserialize;
 use tauri::{
@@ -119,6 +120,7 @@ pub fn run() {
         .setup(|app| {
             // The frontend calls apply_layout with the saved settings once it has loaded.
             build_tray(app.handle())?;
+            media::spawn_watcher(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+windows = { version = "0.101.0", features = ["Media_Control", "Foundation", "Foundation_Collections", "Win32_System_WinRT"] }
 
 [profile.release]
 codegen-units = 1

@@ -1,2 +1,7 @@
+import { onMedia } from "./media";
+
 const root = document.getElementById("app")!;
-root.textContent = "Linya";
+
+onMedia((s) => {
+  root.textContent = s ? `${s.artist} - ${s.title}` : "";
+});
