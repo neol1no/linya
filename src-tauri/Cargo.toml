@@ -1,0 +1,26 @@
+[package]
+name = "linya"
+version = "0.1.0"
+description = "Synced lyrics on your Windows desktop for whatever is playing."
+authors = ["neol1no"]
+edition = "2024"
+
+[lib]
+# Must differ from the binary name on Windows (rust-lang/cargo#8519).
+name = "linya_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

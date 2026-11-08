@@ -1,0 +1,28 @@
+:root {
+  --accent: hsl(330 85% 62%);
+  --accent2: hsl(275 70% 60%);
+  --dark: hsl(330 45% 9%);
+  --sung: #ffffff;
+  --unsung: rgba(255, 255, 255, 0.38);
+  --size: 38px;
+  font-family: "Inter Variable", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+#app {
+  position: relative;
+  height: 100%;
+  transition: opacity 0.6s ease;
+}
+#app.hidden {
+  opacity: 0;
+}

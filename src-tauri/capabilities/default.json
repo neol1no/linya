@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Window controls and the hosts lyrics are fetched from",
+  "windows": ["overlay"],
+  "permissions": [
+    "core:default"
+  ]
+}
