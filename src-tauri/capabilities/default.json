@@ -4,6 +4,12 @@
   "description": "Window controls and the hosts lyrics are fetched from",
   "windows": ["overlay"],
   "permissions": [
-    "core:default"
+    "core:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://lrclib.net/*" }
+      ]
+    }
   ]
 }

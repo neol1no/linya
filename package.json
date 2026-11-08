@@ -11,7 +11,9 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2"
+    "@braccato/parsers": "^0.4.3",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-http": "^2.10.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
