@@ -1,12 +1,150 @@
-import { findLyrics } from "./lyrics";
-import { onMedia } from "./media";
+import "@fontsource/anton";
+import "@fontsource/instrument-serif/400-italic.css";
+import "@fontsource/instrument-serif/400.css";
+import "@fontsource-variable/inter";
+import "@fontsource/jetbrains-mono";
+
+import type { Lyrics } from "./lyrics/model";
+import { StripRenderer } from "./render/strip";
+import type { Renderer, TrackInfo } from "./render/types";
+import type { Settings, Style } from "./settings";
 
 const root = document.getElementById("app")!;
+const statusEl = document.getElementById("status")!;
 
-onMedia(async (s, changed) => {
-  if (!changed) return;
-  root.textContent = s ? `${s.artist} - ${s.title}` : "";
-  if (!s?.title) return;
-  const found = await findLyrics({ title: s.title, artist: s.artist, album: s.album, durationMs: s.durationMs });
-  console.log(found);
-});
+/** Hide after this long paused or idle. */
+const HIDE_AFTER_PAUSE_MS = 3000;
+
+let settings: Settings;
+let renderer: Renderer;
+let lyrics: Lyrics | null = null;
+let track: TrackInfo | null = null;
+let statusTimer = 0;
+
+const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
+  strip: StripRenderer,
+};
+
+function makeRenderer(style: Style): Renderer {
+  return new (RENDERERS[style] ?? StripRenderer)(root);
+}
+
+function setStyle(style: Style) {
+  renderer?.destroy();
+  renderer = makeRenderer(style);
+  root.dataset.style = style;
+  renderer.setLyrics(lyrics);
+  renderer.setTrack(track);
+}
+
+/** A short message for a few seconds ("No lyrics found", "Timing +0.25 s"). */
+function flash(text: string, ms = 3500) {
+  statusEl.textContent = text;
+  statusEl.classList.toggle("show", !!text);
+  clearTimeout(statusTimer);
+  if (text) statusTimer = window.setTimeout(() => statusEl.classList.remove("show"), ms);
+}
+
+function showLyrics(found: Lyrics | null) {
+  lyrics = found?.instrumental ? null : found;
+  renderer.setLyrics(lyrics);
+  renderer.setTrack(track);
+}
+
+function showTrack(t: TrackInfo | null) {
+  track = t;
+  renderer.setTrack(t);
+}
+
+/** The render loop. `clock` returns the song position, or null when nothing should show. */
+function run(clock: () => number | null) {
+  const tick = () => {
+    const t = clock();
+    root.classList.toggle("hidden", t === null && !statusEl.classList.contains("show"));
+    if (t !== null) renderer.frame(t);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+async function startApp() {
+  const { listen } = await import("@tauri-apps/api/event");
+  const { findLyrics } = await import("./lyrics");
+  const { current, onMedia, positionMs, trackId } = await import("./media");
+  const { loadSettings, saveSettings, applyLayout } = await import("./settings");
+
+  let monitors = 1;
+  const relayout = async (next: Settings) => {
+    const r = await applyLayout(next);
+    settings = r.settings;
+    monitors = r.monitors;
+    saveSettings(settings);
+    root.dataset.mode = settings.mode!;
+  };
+  settings = loadSettings();
+  setStyle(settings.style);
+  await relayout(settings);
+
+  listen<Style>("set-style", ({ payload }) => {
+    setStyle(payload);
+    relayout({ ...settings, style: payload });
+  });
+  listen<"stage" | "overlay">("set-mode", ({ payload }) => relayout({ ...settings, mode: payload, monitor: null }));
+  listen("next-monitor", () => relayout({ ...settings, monitor: ((settings.monitor ?? 0) + 1) % monitors }));
+  listen<number>("set-monitor", ({ payload }) => relayout({ ...settings, monitor: payload }));
+
+  // Per-track timing offsets, nudged from the tray.
+  const offsets: Record<string, number> = JSON.parse(localStorage.getItem("offsets") ?? "{}");
+  listen<number>("offset", ({ payload: delta }) => {
+    const s = current();
+    if (!s) return;
+    const id = trackId(s);
+    offsets[id] = delta === 0 ? 0 : (offsets[id] ?? 0) + delta;
+    if (!offsets[id]) delete offsets[id];
+    localStorage.setItem("offsets", JSON.stringify(offsets));
+    const ms = offsets[id] ?? 0;
+    flash(ms === 0 ? "Timing reset" : `Timing ${ms > 0 ? "+" : "−"}${Math.abs(ms / 1000).toFixed(2)} s`);
+  });
+
+  let seq = 0;
+  const load = async () => {
+    const s = current();
+    if (!s?.title) return;
+    const mine = ++seq;
+    showLyrics(null);
+    showTrack({ title: s.title, artist: s.artist });
+
+    const found = await findLyrics(
+      { title: s.title, artist: s.artist, album: s.album, durationMs: s.durationMs },
+    ).catch((e) => (console.error(e), null));
+    if (mine !== seq) return; // the track changed while searching
+    showLyrics(found);
+    if (!found) flash("No lyrics found");
+    else if (found.instrumental) flash("Instrumental");
+    else console.info(`[lyrics] ${found.source}, ${found.syncLevel} timing, ${found.lines.length} lines`);
+  };
+
+  let pausedSince = 0;
+  onMedia((s, changed) => {
+    if (s?.playing) pausedSince = 0;
+    else if (!pausedSince) pausedSince = performance.now();
+    if (changed) {
+      if (s?.title) load();
+      else {
+        seq++;
+        showLyrics(null);
+        showTrack(null);
+      }
+    }
+  });
+
+  run(() => {
+    const s = current();
+    if (!s) return null;
+    // A full-screen stage stays up while paused; the overlay gets out of the way.
+    if (settings.mode !== "stage" && pausedSince && performance.now() - pausedSince > HIDE_AFTER_PAUSE_MS) return null;
+    return positionMs() + (offsets[trackId(s)] ?? 0);
+  });
+}
+
+startApp();
