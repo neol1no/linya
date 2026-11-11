@@ -107,7 +107,7 @@ async function startApp() {
   });
 
   let seq = 0;
-  const load = async () => {
+  const load = async (skipCache: boolean) => {
     const s = current();
     if (!s?.title) return;
     const mine = ++seq;
@@ -116,6 +116,7 @@ async function startApp() {
 
     const found = await findLyrics(
       { title: s.title, artist: s.artist, album: s.album, durationMs: s.durationMs },
+      { skipCache },
     ).catch((e) => (console.error(e), null));
     if (mine !== seq) return; // the track changed while searching
     showLyrics(found);
@@ -123,13 +124,14 @@ async function startApp() {
     else if (found.instrumental) flash("Instrumental");
     else console.info(`[lyrics] ${found.source}, ${found.syncLevel} timing, ${found.lines.length} lines`);
   };
+  listen("refetch", () => load(true));
 
   let pausedSince = 0;
   onMedia((s, changed) => {
     if (s?.playing) pausedSince = 0;
     else if (!pausedSince) pausedSince = performance.now();
     if (changed) {
-      if (s?.title) load();
+      if (s?.title) load(false);
       else {
         seq++;
         showLyrics(null);

@@ -1,11 +1,75 @@
 mod media;
 
 use serde::Deserialize;
+use std::fs;
+use std::path::PathBuf;
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
 };
+
+fn data_dir(app: &AppHandle, sub: &str) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join(sub);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Cache keys come from the frontend as hashes; refuse anything that could escape the folder.
+fn safe_key(key: &str) -> Result<&str, String> {
+    if !key.is_empty() && key.len() <= 64 && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        Ok(key)
+    } else {
+        Err("bad cache key".into())
+    }
+}
+
+#[tauri::command]
+fn cache_get(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    let path = data_dir(&app, "cache")?.join(format!("{}.json", safe_key(&key)?));
+    Ok(fs::read_to_string(path).ok())
+}
+
+#[tauri::command]
+fn cache_put(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    let path = data_dir(&app, "cache")?.join(format!("{}.json", safe_key(&key)?));
+    fs::write(path, value).map_err(|e| e.to_string())
+}
+
+/// Looks for `<Artist> - <Title>.{ttml,elrc,lrc}` in the app's `lyrics` folder (case-insensitive).
+/// Returns `[extension, content]`.
+#[tauri::command]
+fn local_lyrics(app: AppHandle, artist: String, title: String) -> Result<Option<(String, String)>, String> {
+    let dir = data_dir(&app, "lyrics")?;
+    let want = format!("{} - {}", artist, title).to_lowercase();
+    let files: Vec<PathBuf> = fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    for ext in ["ttml", "elrc", "lrc"] {
+        let hit = files.iter().find(|p| {
+            p.extension().is_some_and(|x| x.eq_ignore_ascii_case(ext))
+                && p.file_stem()
+                    .is_some_and(|s| s.to_string_lossy().to_lowercase() == want)
+        });
+        if let Some(p) = hit {
+            let text = fs::read_to_string(p).map_err(|e| e.to_string())?;
+            return Ok(Some((ext.to_string(), text)));
+        }
+    }
+    Ok(None)
+}
+
+#[tauri::command]
+fn open_lyrics_folder(app: AppHandle) -> Result<(), String> {
+    let dir = data_dir(&app, "lyrics")?;
+    std::process::Command::new("explorer")
+        .arg(dir)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -116,6 +180,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![
+            cache_get,
+            cache_put,
+            local_lyrics,
+            open_lyrics_folder,
             apply_layout,
         ])
         .setup(|app| {
