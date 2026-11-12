@@ -4,13 +4,16 @@ import "@fontsource/instrument-serif/400.css";
 import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono";
 
+import { artworkFor, fallbackPalette, paletteFrom, type Palette } from "./artwork";
 import type { Lyrics } from "./lyrics/model";
+import { Background } from "./render/background";
 import { StripRenderer } from "./render/strip";
 import type { Renderer, TrackInfo } from "./render/types";
 import type { Settings, Style } from "./settings";
 
 const root = document.getElementById("app")!;
 const statusEl = document.getElementById("status")!;
+const background = new Background(root);
 
 /** Hide after this long paused or idle. */
 const HIDE_AFTER_PAUSE_MS = 3000;
@@ -19,6 +22,7 @@ let settings: Settings;
 let renderer: Renderer;
 let lyrics: Lyrics | null = null;
 let track: TrackInfo | null = null;
+let palette: Palette = fallbackPalette();
 let statusTimer = 0;
 
 const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
@@ -33,8 +37,18 @@ function setStyle(style: Style) {
   renderer?.destroy();
   renderer = makeRenderer(style);
   root.dataset.style = style;
+  renderer.setPalette(palette);
   renderer.setLyrics(lyrics);
   renderer.setTrack(track);
+}
+
+function setPalette(p: Palette) {
+  palette = p;
+  const s = document.documentElement.style;
+  s.setProperty("--accent", p.accent);
+  s.setProperty("--accent2", p.accent2);
+  s.setProperty("--dark", p.dark);
+  renderer.setPalette(p);
 }
 
 /** A short message for a few seconds ("No lyrics found", "Timing +0.25 s"). */
@@ -54,6 +68,11 @@ function showLyrics(found: Lyrics | null) {
 function showTrack(t: TrackInfo | null) {
   track = t;
   renderer.setTrack(t);
+}
+
+async function showArtwork(url: string | null) {
+  background.setArtwork(url);
+  setPalette(url ? await paletteFrom(url).catch(fallbackPalette) : fallbackPalette());
 }
 
 /** The render loop. `clock` returns the song position, or null when nothing should show. */
@@ -111,8 +130,12 @@ async function startApp() {
     const s = current();
     if (!s?.title) return;
     const mine = ++seq;
+    const id = trackId(s);
     showLyrics(null);
     showTrack({ title: s.title, artist: s.artist });
+    artworkFor(id, () => mine === seq).then((url) => {
+      if (mine === seq) showArtwork(url);
+    });
 
     const found = await findLyrics(
       { title: s.title, artist: s.artist, album: s.album, durationMs: s.durationMs },

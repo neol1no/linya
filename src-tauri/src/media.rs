@@ -3,13 +3,16 @@
 //! Polling every 400 ms is simpler and more reliable than GSMTC's change
 //! events, which go quiet when the active session switches between apps.
 
+use base64::Engine;
 use serde::Serialize;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
+use windows::Storage::Streams::DataReader;
 
 #[derive(Serialize, Clone, Default, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -92,7 +95,45 @@ fn pick_session(m: &Manager) -> Option<Session> {
     current
 }
 
-pub fn spawn_watcher(app: AppHandle) {
+/// The latest album art: `(track id, data URL)`. Track ids match `trackId()` in src/media.ts.
+#[derive(Default, Clone)]
+pub struct Artwork(pub Arc<Mutex<Option<(String, String)>>>);
+
+pub fn track_id(s: &MediaState) -> String {
+    format!("{}|{}|{}", s.source, s.artist, s.title)
+}
+
+/// Reads the session's thumbnail as a data URL. Players often set it a moment after the title.
+fn read_artwork(s: &Session) -> windows::core::Result<Option<String>> {
+    let props = s.TryGetMediaPropertiesAsync()?.join()?;
+    let Ok(thumb) = props.Thumbnail() else { return Ok(None) };
+    data_url(&thumb)
+}
+
+/// Reads an image stream (album art, an app's logo) into a data URL.
+pub fn data_url(
+    image: &windows::Storage::Streams::IRandomAccessStreamReference,
+) -> windows::core::Result<Option<String>> {
+    let stream = image.OpenReadAsync()?.join()?;
+    let size = stream.Size()? as u32;
+    if size == 0 || size > 8 * 1024 * 1024 {
+        return Ok(None);
+    }
+    let reader = DataReader::CreateDataReader(&stream)?;
+    reader.LoadAsync(size)?.join()?;
+    let mut buf = vec![0u8; size as usize];
+    reader.ReadBytes(&mut buf)?;
+    let mime = stream.ContentType().map(|m| m.to_string_lossy()).unwrap_or_default();
+    let mime = if mime.starts_with("image/") {
+        mime
+    } else {
+        "image/png".into()
+    };
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&buf);
+    Ok(Some(format!("data:{mime};base64,{b64}")))
+}
+
+pub fn spawn_watcher(app: AppHandle, artwork: Artwork) {
     std::thread::spawn(move || {
         unsafe {
             let _ = windows::Win32::System::WinRT::RoInitialize(windows::Win32::System::WinRT::RO_INIT_MULTITHREADED);
@@ -107,9 +148,31 @@ pub fn spawn_watcher(app: AppHandle) {
             }
         };
         let mut last = String::new();
+        // Track id whose artwork we're still looking for, and how many more tries it gets.
+        let mut art_for = String::new();
+        let mut art_tries = 0;
         loop {
             let session = pick_session(&manager);
             let state = session.as_ref().and_then(|s| read_session(s).ok());
+
+            if let (Some(sess), Some(st)) = (&session, &state) {
+                let id = track_id(st);
+                if id != art_for {
+                    art_for = id.clone();
+                    art_tries = 15; // ~6 s
+                    *artwork.0.lock().unwrap() = None;
+                }
+                if art_tries > 0 {
+                    art_tries -= 1;
+                    if let Ok(Some(url)) = read_artwork(sess) {
+                        if cfg!(debug_assertions) {
+                            eprintln!("media: artwork {} KB for {}", url.len() * 3 / 4 / 1024, st.title);
+                        }
+                        *artwork.0.lock().unwrap() = Some((id, url));
+                        art_tries = 0;
+                    }
+                }
+            }
 
             if cfg!(debug_assertions) {
                 let now = state.as_ref().map_or("nothing".into(), |s| {

@@ -1,5 +1,6 @@
 mod media;
 
+use media::Artwork;
 use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
@@ -69,6 +70,11 @@ fn open_lyrics_folder(app: AppHandle) -> Result<(), String> {
         .spawn()
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+fn get_artwork(art: tauri::State<Artwork>) -> Option<(String, String)> {
+    art.0.lock().unwrap().clone()
 }
 
 #[derive(Deserialize)]
@@ -184,12 +190,15 @@ pub fn run() {
             cache_put,
             local_lyrics,
             open_lyrics_folder,
+            get_artwork,
             apply_layout,
         ])
         .setup(|app| {
             // The frontend calls apply_layout with the saved settings once it has loaded.
+            let artwork = Artwork::default();
+            app.manage(artwork.clone());
             build_tray(app.handle())?;
-            media::spawn_watcher(app.handle().clone());
+            media::spawn_watcher(app.handle().clone(), artwork);
             Ok(())
         })
         .run(tauri::generate_context!())
