@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type Style =
+  | "poster"
   | "strip"
 export type Mode = "stage" | "overlay";
 /** `rect`: where you arranged the overlay, [x, y] from the monitor's top-left and [w, h], physical px. */
@@ -15,9 +16,9 @@ const KEY = "settings";
 
 export function loadSettings(): Settings {
   try {
-    return { style: "strip", mode: null, monitor: null, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+    return { style: "poster", mode: null, monitor: null, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
   } catch {
-    return { style: "strip", mode: null, monitor: null };
+    return { style: "poster", mode: null, monitor: null };
   }
 }
 

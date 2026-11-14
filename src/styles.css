@@ -97,6 +97,116 @@ body {
   opacity: 1;
 }
 
+/* poster */
+
+.poster {
+  position: absolute;
+  inset: 9% 8%;
+  display: grid;
+  place-items: center;
+}
+[data-mode="overlay"] .poster {
+  inset: 4% 3%;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+}
+.pblock {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: block-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pblock.exit {
+  animation: block-out 0.4s ease-in forwards;
+}
+.prow {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.16em;
+  line-height: 0.92;
+  white-space: nowrap;
+}
+.pw {
+  display: inline-block;
+  transform-origin: 50% 80%;
+  transition:
+    opacity 0.25s ease,
+    color 0.25s ease;
+}
+.pw.big {
+  font-family: "Anton", "Impact", sans-serif;
+  letter-spacing: 0.005em;
+  color: #fff;
+}
+.pw.small {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-style: italic;
+  font-size: 0.55em;
+  color: color-mix(in srgb, var(--accent) 35%, white);
+  padding: 0 0.05em;
+}
+.pw.hi {
+  background: var(--accent);
+  color: var(--dark);
+  padding: 0.02em 0.14em 0;
+  margin: 0.04em 0;
+  transform: rotate(-1.5deg);
+  box-shadow: 0.06em 0.06em 0 var(--accent2);
+}
+.pw[data-state="future"] {
+  opacity: 0.13;
+}
+.pw.hi[data-state="future"] {
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+}
+.pw[data-state="active"] {
+  animation: pop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  text-shadow: 0 0 0.25em color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.pw.hi[data-state="active"] {
+  animation: pop-hi 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+  text-shadow: none;
+}
+.pblock.idle .pw {
+  opacity: 0.9;
+}
+.pblock.idle .pw.small {
+  font-size: 0.6em;
+}
+.pnote {
+  font-size: 120px;
+  color: var(--accent);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(0.18em) scale(0.82);
+  }
+}
+@keyframes pop-hi {
+  from {
+    opacity: 0;
+    transform: translateY(0.18em) scale(0.7) rotate(-6deg);
+  }
+}
+@keyframes block-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes block-out {
+  to {
+    opacity: 0;
+    transform: scale(1.05) translateY(-3%);
+    filter: blur(6px);
+  }
+}
+
 /* strip */
 
 .strip {

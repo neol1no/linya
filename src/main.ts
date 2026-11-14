@@ -7,6 +7,7 @@ import "@fontsource/jetbrains-mono";
 import { artworkFor, fallbackPalette, paletteFrom, type Palette } from "./artwork";
 import type { Lyrics } from "./lyrics/model";
 import { Background } from "./render/background";
+import { PosterRenderer } from "./render/poster";
 import { StripRenderer } from "./render/strip";
 import type { Renderer, TrackInfo } from "./render/types";
 import type { Settings, Style } from "./settings";
@@ -30,7 +31,7 @@ const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
 };
 
 function makeRenderer(style: Style): Renderer {
-  return new (RENDERERS[style] ?? StripRenderer)(root);
+  return new (RENDERERS[style] ?? PosterRenderer)(root);
 }
 
 function setStyle(style: Style) {
@@ -172,4 +173,24 @@ async function startApp() {
   });
 }
 
-startApp();
+/**
+ * Browser-only preview (`npm run dev`, then open /?demo&style=poster): made-up
+ * lines with word timing, looping, so the styles can be checked without Tauri.
+ */
+async function startDemo(params: URLSearchParams) {
+  const { DEMO } = await import("./demo");
+  const style = (params.get("style") as Style) ?? "poster";
+  root.dataset.mode = params.get("mode") ?? "stage";
+  setStyle(style);
+  settings = { style, mode: "stage", monitor: null };
+  showTrack({ title: "Paper Lanterns", artist: "Demo Artist" });
+  await showArtwork(params.get("art") ?? DEMO.art);
+  showLyrics(DEMO.lyrics);
+  const t0 = performance.now() - Number(params.get("t") ?? 0);
+  const freeze = params.has("freeze");
+  run(() => (freeze ? Number(params.get("t") ?? 0) : (performance.now() - t0) % DEMO.duration));
+}
+
+const params = new URLSearchParams(location.search);
+if (params.has("demo") || !("__TAURI_INTERNALS__" in window)) startDemo(params);
+else startApp();
