@@ -9,6 +9,7 @@ import type { Lyrics } from "./lyrics/model";
 import { Background } from "./render/background";
 import { PosterRenderer } from "./render/poster";
 import { StripRenderer } from "./render/strip";
+import { TimelineRenderer } from "./render/timeline";
 import type { Renderer, TrackInfo } from "./render/types";
 import type { Settings, Style } from "./settings";
 
@@ -27,6 +28,7 @@ let palette: Palette = fallbackPalette();
 let statusTimer = 0;
 
 const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
+  timeline: TimelineRenderer,
   strip: StripRenderer,
 };
 
