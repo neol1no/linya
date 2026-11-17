@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize,
     menu::{Menu, MenuItem, PredefinedMenuItem},
-    tray::TrayIconBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
 fn data_dir(app: &AppHandle, sub: &str) -> Result<PathBuf, String> {
@@ -153,6 +153,74 @@ fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), String
     Ok((idx, monitors.len()))
 }
 
+/// Monitors for the settings' screen picker, in the order apply_layout counts them.
+#[derive(serde::Serialize)]
+struct MonitorInfo {
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    primary: bool,
+}
+
+#[tauri::command]
+fn monitors_info(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
+    let win = app.get_webview_window("overlay").ok_or("no window")?;
+    let primary = win.primary_monitor().map_err(|e| e.to_string())?;
+    Ok(win
+        .available_monitors()
+        .map_err(|e| e.to_string())?
+        .iter()
+        .map(|m| MonitorInfo {
+            x: m.position().x,
+            y: m.position().y,
+            w: m.size().width,
+            h: m.size().height,
+            primary: primary.as_ref().is_some_and(|p| p.position() == m.position()),
+        })
+        .collect())
+}
+
+#[tauri::command]
+// async: building a window inside a sync command deadlocks WebView2 on Windows (a blank white window).
+async fn open_settings(app: AppHandle) -> Result<(), String> {
+    show_settings(&app).map_err(|e| e.to_string())
+}
+
+fn show_settings(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(w) = app.get_webview_window("settings") {
+        w.unminimize()?;
+        w.show()?;
+        return w.set_focus();
+    }
+    tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+        .title("Linya")
+        .inner_size(1000.0, 720.0)
+        .min_inner_size(760.0, 540.0)
+        // The page draws its own title bar over the album-art backdrop.
+        .decorations(false)
+        .center()
+        .build()?;
+    Ok(())
+}
+
+#[tauri::command]
+fn lyrics_visible(app: AppHandle, visible: Option<bool>) -> bool {
+    let Some(w) = app.get_webview_window("overlay") else {
+        return false;
+    };
+    match visible {
+        Some(true) => {
+            let _ = w.show();
+        }
+        Some(false) => {
+            let _ = w.hide();
+        }
+        None => {}
+    }
+    w.is_visible().unwrap_or(false)
+}
+
 fn toggle_overlay(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("overlay") {
         if w.is_visible().unwrap_or(false) {
@@ -164,18 +232,33 @@ fn toggle_overlay(app: &AppHandle) {
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "Show / hide lyrics", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&toggle, &PredefinedMenuItem::separator(app)?, &quit])?;
+    let menu = Menu::with_items(app, &[&settings, &toggle, &PredefinedMenuItem::separator(app)?, &quit])?;
 
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().unwrap().clone())
         .tooltip("Linya")
         .menu(&menu)
+        .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
+            "settings" => {
+                let _ = show_settings(app);
+            }
             "toggle" => toggle_overlay(app),
             "quit" => app.exit(0),
             _ => {}
+        })
+        .on_tray_icon_event(|tray, e| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = e
+            {
+                let _ = show_settings(tray.app_handle());
+            }
         })
         .build(app)?;
     Ok(())
@@ -192,6 +275,9 @@ pub fn run() {
             open_lyrics_folder,
             get_artwork,
             apply_layout,
+            open_settings,
+            lyrics_visible,
+            monitors_info,
         ])
         .setup(|app| {
             // The frontend calls apply_layout with the saved settings once it has loaded.

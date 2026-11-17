@@ -26,6 +26,15 @@ let lyrics: Lyrics | null = null;
 let track: TrackInfo | null = null;
 let palette: Palette = fallbackPalette();
 let statusTimer = 0;
+/** In the app, passes album colours on to the notch, edge light and settings windows. */
+let shareColours: ((p: Palette) => void) | null = null;
+/** In the app, keeps the current song (lyrics, art) where the settings previews can read it. */
+let shareSong: (() => void) | null = null;
+let artUrl: string | null = null;
+
+/** What the settings previews replay: see `startDemo`'s `live` mode. Same origin, so localStorage is shared. */
+type NowSong = { track: TrackInfo | null; lyrics: Lyrics | null; art: string | null };
+type NowClock = { positionMs: number; at: number; playing: boolean };
 
 const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
   timeline: TimelineRenderer,
@@ -52,6 +61,7 @@ function setPalette(p: Palette) {
   s.setProperty("--accent2", p.accent2);
   s.setProperty("--dark", p.dark);
   renderer.setPalette(p);
+  shareColours?.(p);
 }
 
 /** A short message for a few seconds ("No lyrics found", "Timing +0.25 s"). */
@@ -66,6 +76,7 @@ function showLyrics(found: Lyrics | null) {
   lyrics = found?.instrumental ? null : found;
   renderer.setLyrics(lyrics);
   renderer.setTrack(track);
+  shareSong?.();
 }
 
 function showTrack(t: TrackInfo | null) {
@@ -74,6 +85,8 @@ function showTrack(t: TrackInfo | null) {
 }
 
 async function showArtwork(url: string | null) {
+  artUrl = url;
+  shareSong?.();
   background.setArtwork(url);
   setPalette(url ? await paletteFrom(url).catch(fallbackPalette) : fallbackPalette());
 }
@@ -90,7 +103,17 @@ function run(clock: () => number | null) {
 }
 
 async function startApp() {
-  const { listen } = await import("@tauri-apps/api/event");
+  const { emit, listen } = await import("@tauri-apps/api/event");
+  shareColours = (p) => {
+    localStorage.setItem("palette", JSON.stringify(p));
+    emit("palette", p).catch(console.error);
+  };
+  shareSong = () => {
+    const now: NowSong = { track, lyrics, art: artUrl };
+    try {
+      localStorage.setItem("now-song", JSON.stringify(now));
+    } catch {} // full storage just means the previews fall back to the demo
+  };
   const { findLyrics } = await import("./lyrics");
   const { current, onMedia, positionMs, trackId } = await import("./media");
   const { loadSettings, saveSettings, applyLayout } = await import("./settings");
@@ -154,6 +177,10 @@ async function startApp() {
 
   let pausedSince = 0;
   onMedia((s, changed) => {
+    const clock: NowClock | null = s
+      ? { positionMs: positionMs() + (offsets[trackId(s)] ?? 0), at: Date.now(), playing: s.playing }
+      : null;
+    localStorage.setItem("now-clock", JSON.stringify(clock));
     if (s?.playing) pausedSince = 0;
     else if (!pausedSince) pausedSince = performance.now();
     if (changed) {
@@ -185,12 +212,44 @@ async function startDemo(params: URLSearchParams) {
   root.dataset.mode = params.get("mode") ?? "stage";
   setStyle(style);
   settings = { style, mode: "stage", monitor: null };
+  // `live`: replay whatever the app is playing right now, when there is something with lyrics.
+  if (params.has("live") && (await startLive())) return;
   showTrack({ title: "Paper Lanterns", artist: "Demo Artist" });
   await showArtwork(params.get("art") ?? DEMO.art);
   showLyrics(DEMO.lyrics);
   const t0 = performance.now() - Number(params.get("t") ?? 0);
   const freeze = params.has("freeze");
   run(() => (freeze ? Number(params.get("t") ?? 0) : (performance.now() - t0) % DEMO.duration));
+}
+
+/** Follows the song the app is playing, from what it shares in localStorage. False if there's nothing to show. */
+async function startLive(): Promise<boolean> {
+  const read = <T>(key: string): T | null => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "null");
+    } catch {
+      return null;
+    }
+  };
+  let song = read<NowSong>("now-song");
+  if (!song?.lyrics?.lines.length || !read<NowClock>("now-clock")) return false;
+  const apply = async (s: NowSong) => {
+    showTrack(s.track);
+    showLyrics(s.lyrics);
+    await showArtwork(s.art);
+  };
+  await apply(song);
+  window.addEventListener("storage", (e) => {
+    if (e.key !== "now-song") return;
+    const next = read<NowSong>("now-song");
+    if (next?.lyrics?.lines.length) apply((song = next));
+  });
+  run(() => {
+    const c = read<NowClock>("now-clock");
+    if (!c) return 0;
+    return c.playing ? c.positionMs + (Date.now() - c.at) : c.positionMs;
+  });
+  return true;
 }
 
 const params = new URLSearchParams(location.search);

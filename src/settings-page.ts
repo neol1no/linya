@@ -1,0 +1,260 @@
+import "@fontsource-variable/inter";
+
+import { invoke } from "@tauri-apps/api/core";
+import { emit, listen } from "@tauri-apps/api/event";
+import { artworkFor } from "./artwork";
+import { loadSettings, type Style } from "./settings";
+
+const inApp = "__TAURI_INTERNALS__" in window;
+const send = (event: string, payload?: unknown) => (inApp ? emit(event, payload).catch(console.error) : undefined);
+const call = <T>(cmd: string, args?: Record<string, unknown>) =>
+  inApp ? invoke<T>(cmd, args).catch((e) => (console.error(e), undefined)) : Promise.resolve(undefined);
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+
+/** Each style gets a tiny line drawing (24×16 box) for its tile. */
+const STYLES: { id: Style; name: string; about: string; icon: string }[] = [
+  {
+    id: "poster",
+    name: "Poster",
+    about: "Big kinetic type, a few words at a time",
+    icon: `<path d="M3 4h14M3 8h18M3 12h10" stroke-width="2.6"/>`,
+  },
+  {
+    id: "timeline",
+    name: "Timeline",
+    about: "Words strung along a flowing line",
+    icon: `<path d="M2 11l5-4 5 3 5-5 5 3"/><circle cx="7" cy="7" r="1.6"/><circle cx="12" cy="10" r="1.6"/><circle cx="17" cy="5" r="1.6"/>`,
+  },
+  {
+    id: "strip",
+    name: "Strip",
+    about: "One line, filled in as it's sung",
+    icon: `<path d="M3 8h18" stroke-opacity=".35" stroke-width="3"/><path d="M3 8h10" stroke-width="3"/>`,
+  },
+];
+
+// window: our own title bar
+if (inApp)
+  import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
+    const w = getCurrentWindow();
+    $("#win-min").onclick = () => w.minimize();
+    $("#win-close").onclick = () => w.close();
+  });
+
+// pages
+const navPill = $(".nav-pill");
+const moveNavPill = (b: HTMLElement) => (navPill.style.transform = `translateY(${b.offsetTop}px)`);
+for (const b of document.querySelectorAll<HTMLButtonElement>("nav button[data-page]")) {
+  b.onclick = () => {
+    document.querySelectorAll("nav .on, main .on").forEach((e) => e.classList.remove("on"));
+    b.classList.add("on");
+    moveNavPill(b);
+    $(`#${b.dataset.page}`).classList.add("on");
+    if (b.dataset.page === "display") {
+      markMode(); // the pill measures its buttons, which were hidden
+      loadScreens(); // so does the screen map; screens may also have changed
+    }
+  };
+}
+moveNavPill($("nav button.on"));
+
+// lyrics style
+let settings = loadSettings();
+const preview = $<HTMLIFrameElement>("#style-preview");
+let previewing: Style | null = null;
+const showPreview = (id: Style) => {
+  const s = STYLES.find((x) => x.id === id) ?? STYLES[0];
+  $("#preview-name").textContent = s.name;
+  $("#preview-about").textContent = s.about;
+  $("#preview-badge").hidden = id !== settings.style;
+  if (previewing === id) return;
+  previewing = id;
+  preview.classList.add("swap");
+  // Swap the page once the fade-out has happened, then fade back in when it's drawn.
+  setTimeout(() => (preview.src = `index.html?demo&live&style=${id}`), 160);
+};
+preview.onload = () => setTimeout(() => preview.classList.remove("swap"), 350);
+const styleGrid = $("#styles");
+for (const s of STYLES) {
+  const b = document.createElement("button");
+  b.className = "tile";
+  b.dataset.v = s.id;
+  b.innerHTML = `<span class="glyph"><svg viewBox="0 0 24 16">${s.icon}</svg></span><b></b><small></small>`;
+  b.querySelector("b")!.textContent = s.name;
+  b.querySelector("small")!.textContent = s.about;
+  b.onmouseenter = () => showPreview(s.id);
+  b.onfocus = () => showPreview(s.id);
+  b.onclick = () => {
+    settings.style = s.id;
+    markStyle();
+    showPreview(s.id);
+    send("set-style", s.id);
+  };
+  styleGrid.append(b);
+}
+styleGrid.onmouseleave = () => showPreview(settings.style);
+const markStyle = () => {
+  styleGrid
+    .querySelectorAll<HTMLElement>(".tile")
+    .forEach((t) => t.classList.toggle("sel", t.dataset.v === settings.style));
+};
+// Carousel: arrows page through the styles; the mouse wheel scrolls sideways.
+for (const b of document.querySelectorAll<HTMLButtonElement>(".car-btn"))
+  b.onclick = () =>
+    styleGrid.scrollBy({ left: Number(b.dataset.dir) * styleGrid.clientWidth * 0.75, behavior: "smooth" });
+styleGrid.addEventListener(
+  "wheel",
+  (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    e.preventDefault();
+    styleGrid.scrollBy({ left: e.deltaY });
+  },
+  { passive: false },
+);
+const markEnds = () => {
+  const [prev, next] = document.querySelectorAll<HTMLButtonElement>(".car-btn");
+  prev.disabled = styleGrid.scrollLeft < 4;
+  next.disabled = styleGrid.scrollLeft + styleGrid.clientWidth > styleGrid.scrollWidth - 4;
+};
+styleGrid.addEventListener("scroll", markEnds);
+requestAnimationFrame(() => {
+  markEnds();
+  styleGrid.querySelector<HTMLElement>(".tile.sel")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+});
+markStyle();
+showPreview(settings.style);
+
+// display
+const visible = $<HTMLInputElement>("#lyrics-visible");
+call<boolean>("lyrics_visible", { visible: null }).then((v) => (visible.checked = v ?? true));
+visible.onchange = () => call("lyrics_visible", { visible: visible.checked });
+
+const modeSeg = $("#mode");
+const markMode = () =>
+  modeSeg.querySelectorAll<HTMLElement>("button").forEach((b) => {
+    const on = b.dataset.v === (settings.mode ?? "overlay");
+    b.classList.toggle("sel", on);
+    if (on && b.offsetWidth) {
+      const pill = modeSeg.querySelector<HTMLElement>(".seg-pill")!;
+      pill.style.width = `${b.offsetWidth}px`;
+      pill.style.transform = `translateX(${b.offsetLeft}px)`;
+    }
+  });
+modeSeg.querySelectorAll<HTMLButtonElement>("button").forEach((b) => {
+  b.onclick = () => {
+    settings.mode = b.dataset.v as "stage" | "overlay";
+    markMode();
+    send("set-mode", settings.mode);
+  };
+});
+markMode();
+// monitors: a map like Windows' display settings
+type Screen = { x: number; y: number; w: number; h: number; primary: boolean };
+const screensEl = $("#screens");
+function drawScreens(list: Screen[]) {
+  const minX = Math.min(...list.map((m) => m.x)),
+    minY = Math.min(...list.map((m) => m.y));
+  const W = Math.max(...list.map((m) => m.x + m.w)) - minX,
+    H = Math.max(...list.map((m) => m.y + m.h)) - minY;
+  const boxW = screensEl.clientWidth - 48,
+    boxH = screensEl.clientHeight - 48;
+  const k = Math.min(boxW / W, boxH / H);
+  const ox = (screensEl.clientWidth - W * k) / 2,
+    oy = (screensEl.clientHeight - H * k) / 2;
+  screensEl.replaceChildren(
+    ...list.map((m, i) => {
+      const b = document.createElement("button");
+      b.className = "screen";
+      b.dataset.i = String(i);
+      b.style.cssText = `left:${ox + (m.x - minX) * k + 2}px;top:${oy + (m.y - minY) * k + 2}px;width:${m.w * k - 4}px;height:${m.h * k - 4}px`;
+      b.innerHTML = `<b>${i + 1}</b><small>${m.w} × ${m.h}${m.primary ? " · Main" : ""}</small>`;
+      b.onclick = () => {
+        settings.monitor = i;
+        markScreens();
+        send("set-monitor", i);
+      };
+      return b;
+    }),
+  );
+  markScreens();
+}
+function markScreens() {
+  screensEl
+    .querySelectorAll<HTMLElement>(".screen")
+    .forEach((b) => b.classList.toggle("sel", Number(b.dataset.i) === (settings.monitor ?? 0)));
+}
+const demoScreens: Screen[] = [
+  { x: 0, y: 0, w: 2560, h: 1440, primary: true },
+  { x: 2560, y: 180, w: 1920, h: 1080, primary: false },
+];
+let screens: Screen[] = [];
+const loadScreens = async () => {
+  screens = (await call<Screen[]>("monitors_info")) ?? (inApp ? [] : demoScreens);
+  if (screens.length && screensEl.clientWidth) drawScreens(screens);
+};
+loadScreens();
+$("#earlier").onclick = () => send("offset", -250);
+$("#later").onclick = () => send("offset", 250);
+$("#reset").onclick = () => send("offset", 0);
+$("#refetch").onclick = () => send("refetch");
+$("#folder").onclick = () => call("open_lyrics_folder");
+
+// The lyrics window keeps per-song offsets in localStorage; show the current song's.
+let songId: string | null = null;
+function showOffset() {
+  const offsets: Record<string, number> = JSON.parse(localStorage.getItem("offsets") ?? "{}");
+  const ms = songId ? (offsets[songId] ?? 0) : 0;
+  $("#offset").textContent = `${ms > 0 ? "+" : ms < 0 ? "−" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
+}
+showOffset();
+
+// follow the album colour and what's playing
+const applyAccent = (accent: string) => document.documentElement.style.setProperty("--accent", accent);
+const saved = localStorage.getItem("palette");
+if (saved) applyAccent(JSON.parse(saved).accent);
+
+if (inApp) {
+  listen<{ accent: string }>("palette", ({ payload }) => applyAccent(payload.accent));
+  import("./media").then(({ onMedia, trackId, positionMs }) => {
+    let seq = 0;
+    let duration = 0;
+    const bar = $<HTMLElement>(".now-bar div");
+    const tick = () => {
+      if (duration) bar.style.width = `${Math.min(100, (positionMs() / duration) * 100)}%`;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    onMedia((s, changed) => {
+      duration = s?.durationMs ?? 0;
+      $("#now").classList.toggle("playing", !!s?.playing);
+      if (!changed) return;
+      const mine = ++seq;
+      songId = s ? trackId(s) : null;
+      showOffset();
+      $("#timing-for").textContent = s
+        ? `For “${s.title}”. Saved per song.`
+        : "If the words run ahead or behind. Saved per song.";
+      const now = $("#now");
+      now.classList.toggle("show", !!s);
+      now.querySelector("b")!.textContent = s?.title ?? "";
+      now.querySelector("small")!.textContent = s?.artist ?? "";
+      const img = now.querySelector("img")!;
+      img.removeAttribute("src");
+      if (s)
+        artworkFor(trackId(s), () => mine === seq).then((url) => {
+          if (!url || mine !== seq) return;
+          img.src = url;
+        });
+    });
+  });
+}
+// Other windows change settings and offsets too.
+window.addEventListener("storage", (e) => {
+  if (e.key === "settings") {
+    settings = loadSettings();
+    markStyle();
+    markMode();
+    markScreens();
+  }
+  if (e.key === "offsets") showOffset();
+});
