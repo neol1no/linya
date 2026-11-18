@@ -238,7 +238,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&settings, &toggle, &PredefinedMenuItem::separator(app)?, &quit])?;
 
     TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().unwrap().clone())
+        .icon(tray_image())
         .tooltip("Linya")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -262,6 +262,32 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+/// The tray icon at exactly the size Windows shows it (16 px × display scale), so it isn't
+/// blurred by scaling. Sizes are pre-rendered in icons/tray-*.png.
+fn tray_image() -> tauri::image::Image<'static> {
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() };
+    let want = 16 * dpi / 96;
+    let (_, bytes): (u32, &[u8]) = *[
+        (16, &include_bytes!("../icons/tray-16.png")[..]),
+        (20, &include_bytes!("../icons/tray-20.png")[..]),
+        (24, &include_bytes!("../icons/tray-24.png")[..]),
+        (32, &include_bytes!("../icons/tray-32.png")[..]),
+        (40, &include_bytes!("../icons/tray-40.png")[..]),
+        (48, &include_bytes!("../icons/tray-48.png")[..]),
+        (64, &include_bytes!("../icons/tray-64.png")[..]),
+    ]
+    .iter()
+    .find(|(n, _)| *n >= want)
+    .unwrap_or(&(64, &include_bytes!("../icons/tray-64.png")[..]));
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
+        .read_info()
+        .expect("tray png");
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).expect("tray png frame");
+    buf.truncate(info.buffer_size());
+    tauri::image::Image::new_owned(buf, info.width, info.height)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
