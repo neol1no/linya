@@ -3,6 +3,25 @@ import type { Line, Lyrics, Word } from "./model";
 
 export type ParseOpts = { format?: "qrc"; title?: string; artist?: string };
 
+/**
+ * Credit lines that Chinese services put at the top of synced lyrics
+ * ("作词 : …", "Producer: …") and lines that only repeat the title and artist.
+ */
+const CREDIT =
+  /^\s*(作词|作曲|编曲|词|曲|制作人|制作|监制|混音|母带|和声|吉他|贝斯|鼓|录音|出品|发行|OP|SP|lyrics? by|written by|composed by|composer|lyricist|producers?|produced by|arranged by|arranger|mixed by|mixing|mastered by|mastering|engineer|vocals? by|recorded by)\s*[:：]/i;
+
+function isHeader(text: string, o: ParseOpts): boolean {
+  const t = text.trim();
+  if (CREDIT.test(t)) return true;
+  if (!o.title) return false;
+  const n = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const tn = n(t);
+  const title = n(o.title);
+  const artist = n(o.artist ?? "");
+  // "Title - Artist", "Artist、Other - Title (feat. X)" and the like.
+  return tn === title || (tn.includes(title) && !!artist && tn.includes(artist));
+}
+
 /** Parses any synced format and fills in word timing when the source only has lines. */
 export function parseSynced(text: string, durationMs: number, source: string, opts: ParseOpts = {}): Lyrics | null {
   const raw =
@@ -10,6 +29,11 @@ export function parseSynced(text: string, durationMs: number, source: string, op
       ? parseQRC(text, durationMs || 0, { title: opts.title ?? "", artist: opts.artist ?? "" })
       : detectParser(text).parse(text, durationMs || undefined);
   if (!raw.length) return null;
+  // Headers sit in the first few lines only; a chorus that repeats the title later is kept.
+  let i = 0;
+  while (i < Math.min(raw.length, 8) && (raw[i].isInstrumental || isHeader(raw[i].words, opts))) i++;
+  if (i > 0) raw.splice(0, i, ...raw.slice(0, i).filter((l) => l.isInstrumental));
+
   let wordLevel = false;
   const lines: Line[] = raw.map((l) => {
     const start = l.startTimeMs;

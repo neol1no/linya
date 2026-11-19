@@ -3,13 +3,14 @@ import { cleanQuery } from "./match";
 import type { Found, Lyrics, Provider, Query } from "./model";
 import { parsePlain, parseSynced } from "./parse";
 import { lrclib } from "./providers/lrclib";
+import { netease } from "./providers/netease";
 
 /** In priority order. All are asked at once. */
-const PROVIDERS: Provider[] = [lrclib];
+const PROVIDERS: Provider[] = [lrclib, netease];
 
 const TIMEOUT_MS = 8000;
 const NOT_FOUND_TTL_MS = 24 * 3600 * 1000;
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 type Cached = { v: number; at: number; lyrics: Lyrics | null };
 
