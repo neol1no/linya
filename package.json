@@ -18,7 +18,8 @@
     "@noble/ciphers": "^2.4.0",
     "@noble/hashes": "^2.4.0",
     "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-http": "^2.10.0"
+    "@tauri-apps/plugin-http": "^2.10.0",
+    "fflate": "^0.8.3"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

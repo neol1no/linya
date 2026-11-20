@@ -2,11 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { cleanQuery } from "./match";
 import type { Found, Lyrics, Provider, Query } from "./model";
 import { parsePlain, parseSynced } from "./parse";
+import { kugou } from "./providers/kugou";
 import { lrclib } from "./providers/lrclib";
 import { netease } from "./providers/netease";
 
 /** In priority order. All are asked at once. */
-const PROVIDERS: Provider[] = [lrclib, netease];
+const PROVIDERS: Provider[] = [lrclib, netease, kugou];
 
 const TIMEOUT_MS = 8000;
 const NOT_FOUND_TTL_MS = 24 * 3600 * 1000;
