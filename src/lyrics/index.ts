@@ -5,9 +5,10 @@ import { parsePlain, parseSynced } from "./parse";
 import { kugou } from "./providers/kugou";
 import { lrclib } from "./providers/lrclib";
 import { netease } from "./providers/netease";
+import { qq } from "./providers/qq";
 
 /** In priority order. All are asked at once. */
-const PROVIDERS: Provider[] = [lrclib, netease, kugou];
+const PROVIDERS: Provider[] = [lrclib, netease, kugou, qq];
 
 const TIMEOUT_MS = 8000;
 const NOT_FOUND_TTL_MS = 24 * 3600 * 1000;

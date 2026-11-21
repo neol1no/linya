@@ -14,7 +14,9 @@
       "allow": [
         { "url": "https://lrclib.net/*" },
         { "url": "https://interface.music.163.com/*" },
-        { "url": "https://lyrics.kugou.com/*" }
+        { "url": "https://lyrics.kugou.com/*" },
+        { "url": "https://c.y.qq.com/*" },
+        { "url": "https://u.y.qq.com/*" }
       ]
     }
   ]
