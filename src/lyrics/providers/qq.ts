@@ -1,7 +1,7 @@
 import { unzlibSync } from "fflate";
 import { qrcDecryptBytes } from "../crypto/qqdes";
 import type { Provider } from "../model";
-import { pickBest, toBase64, http } from "./util";
+import { BROWSER_UA, pickBest, toBase64, http } from "./util";
 
 type Song = {
   songid: number;
@@ -10,6 +10,12 @@ type Song = {
   interval: number;
   singer: { name: string }[];
 };
+
+/**
+ * Tauri's HTTP client sends the app's own Origin (localhost) unless told
+ * otherwise, and QQ answers that with an empty body.
+ */
+const QQ_HEADERS = { Origin: "https://y.qq.com", Referer: "https://y.qq.com/", "User-Agent": BROWSER_UA };
 
 async function readJson(res: Response, what: string): Promise<unknown> {
   const text = await res.text();
@@ -27,6 +33,7 @@ export const qq: Provider = {
     const search = new URLSearchParams({ w: `${q.artist} ${q.title}`, format: "json", p: "1", n: "10", cr: "1" });
     const res = await http(`https://c.y.qq.com/soso/fcgi-bin/client_search_cp?${search}`, {
       signal,
+      headers: QQ_HEADERS,
     });
     const s = (await readJson(res, "search")) as { data?: { song?: { list?: Song[] } } };
     const songs = s.data?.song?.list ?? [];
@@ -70,7 +77,7 @@ export const qq: Provider = {
     const l = await http("https://u.y.qq.com/cgi-bin/musicu.fcg", {
       method: "POST",
       signal,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...QQ_HEADERS, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     const j = (await readJson(l, "lyric")) as { request?: { code: number; data?: { lyric?: string; qrc?: number } } };
