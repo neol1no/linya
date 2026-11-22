@@ -4,6 +4,9 @@ export type Style =
   | "poster"
   | "timeline"
   | "strip"
+  | "wall"
+  | "lens"
+  | "code"
 export type Mode = "stage" | "overlay";
 /** `rect`: where you arranged the overlay, [x, y] from the monitor's top-left and [w, h], physical px. */
 export type Settings = {

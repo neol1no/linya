@@ -313,3 +313,168 @@ canvas.timeline {
     transform: scale(1);
   }
 }
+
+/* shared: idle card, canvas scenes */
+
+.idle-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5));
+}
+.idle-card.show {
+  opacity: 1;
+}
+.idle-title {
+  font-size: clamp(24px, 5vh, 54px);
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+.idle-artist {
+  font-size: clamp(14px, 2.2vh, 22px);
+  color: rgba(255, 255, 255, 0.6);
+}
+
+canvas.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.45));
+}
+
+/* drift wall */
+
+.wall-stage {
+  position: absolute;
+  inset: 0;
+  perspective: 1100px;
+  overflow: hidden;
+}
+.wall {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-style: preserve-3d;
+}
+.ww {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  font-family: "Anton", "Impact", sans-serif;
+  text-transform: uppercase;
+  line-height: 1;
+  color: #fff;
+  translate: -50% -50%;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+}
+.ww > span {
+  display: inline-block;
+  padding: 0.04em 0.16em;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.ww.hi > span {
+  background: #fff;
+  color: var(--dark);
+  text-shadow: none;
+}
+
+/* lens */
+
+.lens-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.lw {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  white-space: nowrap;
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  color: #fff;
+  padding: 0 0.12em;
+  transform-origin: 50% 50%;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.lw.hi {
+  background: #fff;
+  color: var(--dark);
+  text-shadow: none;
+}
+
+/* code */
+
+.code-stage {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 30%;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  font-size: clamp(16px, 3.6vh, 40px);
+  color: #fff;
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.6));
+}
+.code-row {
+  min-height: 1.3em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  transition: opacity 0.6s ease;
+}
+.code-stage {
+  will-change: transform;
+}
+.c-id {
+  color: #f2f2f2;
+}
+.c-fn {
+  color: color-mix(in srgb, var(--accent) 70%, white);
+}
+.c-punct {
+  color: rgba(255, 255, 255, 0.45);
+}
+.c-now {
+  color: #fff;
+  font-weight: 700;
+}
+.ghost,
+.cursor.gone {
+  visibility: hidden;
+  animation: none;
+}
+.cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: -0.18em;
+  background: #ff3b3b;
+}
+.cursor.idle {
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}

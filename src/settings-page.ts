@@ -31,6 +31,24 @@ const STYLES: { id: Style; name: string; about: string; icon: string }[] = [
     about: "One line, filled in as it's sung",
     icon: `<path d="M3 8h18" stroke-opacity=".35" stroke-width="3"/><path d="M3 8h10" stroke-width="3"/>`,
   },
+  {
+    id: "wall",
+    name: "Drift wall",
+    about: "Words land on a slowly turning wall",
+    icon: `<path d="M5 3l12 1M4 7l13 1M6 11l9 1" stroke-width="2.2"/>`,
+  },
+  {
+    id: "lens",
+    name: "Lens",
+    about: "A stack of words under a magnifier",
+    icon: `<path d="M9 2h6M5 8h14M9 14h6" stroke-width="1.6"/><path d="M5 8h14" stroke-width="4"/>`,
+  },
+  {
+    id: "code",
+    name: "Code",
+    about: "Typed out as code, cursor blinking",
+    icon: `<path d="M7 4L3 8l4 4M17 4l4 4-4 4M13 3l-2 10"/>`,
+  },
 ];
 
 // window: our own title bar

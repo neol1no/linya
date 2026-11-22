@@ -10,6 +10,9 @@ import { Background } from "./render/background";
 import { PosterRenderer } from "./render/poster";
 import { StripRenderer } from "./render/strip";
 import { TimelineRenderer } from "./render/timeline";
+import { CodeRenderer } from "./render/code";
+import { LensRenderer } from "./render/lens";
+import { WallRenderer } from "./render/wall";
 import type { Renderer, TrackInfo } from "./render/types";
 import type { Settings, Style } from "./settings";
 
@@ -39,6 +42,9 @@ type NowClock = { positionMs: number; at: number; playing: boolean };
 const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
   timeline: TimelineRenderer,
   strip: StripRenderer,
+  wall: WallRenderer,
+  lens: LensRenderer,
+  code: CodeRenderer,
 };
 
 function makeRenderer(style: Style): Renderer {
