@@ -12,6 +12,7 @@ import { StripRenderer } from "./render/strip";
 import { TimelineRenderer } from "./render/timeline";
 import { CodeRenderer } from "./render/code";
 import { LensRenderer } from "./render/lens";
+import { MessagesRenderer } from "./render/messages";
 import { WallRenderer } from "./render/wall";
 import type { Renderer, TrackInfo } from "./render/types";
 import type { Settings, Style } from "./settings";
@@ -45,6 +46,7 @@ const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
   wall: WallRenderer,
   lens: LensRenderer,
   code: CodeRenderer,
+  messages: MessagesRenderer,
 };
 
 function makeRenderer(style: Style): Renderer {

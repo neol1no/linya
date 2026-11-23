@@ -49,6 +49,12 @@ const STYLES: { id: Style; name: string; about: string; icon: string }[] = [
     about: "Typed out as code, cursor blinking",
     icon: `<path d="M7 4L3 8l4 4M17 4l4 4-4 4M13 3l-2 10"/>`,
   },
+  {
+    id: "messages",
+    name: "Messages",
+    about: "The song as a text conversation",
+    icon: `<rect x="2" y="2" width="12" height="5" rx="2.5"/><rect x="10" y="9" width="12" height="5" rx="2.5"/>`,
+  },
 ];
 
 // window: our own title bar

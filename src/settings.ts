@@ -7,6 +7,7 @@ export type Style =
   | "wall"
   | "lens"
   | "code"
+  | "messages"
 export type Mode = "stage" | "overlay";
 /** `rect`: where you arranged the overlay, [x, y] from the monitor's top-left and [w, h], physical px. */
 export type Settings = {
