@@ -50,6 +50,18 @@ const STYLES: { id: Style; name: string; about: string; icon: string }[] = [
     icon: `<path d="M7 4L3 8l4 4M17 4l4 4-4 4M13 3l-2 10"/>`,
   },
   {
+    id: "branches",
+    name: "Branches",
+    about: "One vine grows; every word sprouts",
+    icon: `<path d="M2 10c4-4 8 2 12-2s6-2 8-2"/><path d="M6 8V3M11 9v5M16 6V2"/><circle cx="6" cy="3" r="1.3"/><circle cx="11" cy="14" r="1.3"/><circle cx="16" cy="2" r="1.3"/>`,
+  },
+  {
+    id: "constellation",
+    name: "Constellation",
+    about: "Each line traced in stars",
+    icon: `<path d="M3 12l5-6 6 2 4-5 3 3"/><circle cx="3" cy="12" r="1.3"/><circle cx="8" cy="6" r="1.3"/><circle cx="14" cy="8" r="1.6"/><circle cx="18" cy="3" r="1.3"/>`,
+  },
+  {
     id: "messages",
     name: "Messages",
     about: "The song as a text conversation",

@@ -10,7 +10,9 @@ import { Background } from "./render/background";
 import { PosterRenderer } from "./render/poster";
 import { StripRenderer } from "./render/strip";
 import { TimelineRenderer } from "./render/timeline";
+import { BranchesRenderer } from "./render/branches";
 import { CodeRenderer } from "./render/code";
+import { ConstellationRenderer } from "./render/constellation";
 import { LensRenderer } from "./render/lens";
 import { MessagesRenderer } from "./render/messages";
 import { WallRenderer } from "./render/wall";
@@ -46,6 +48,8 @@ const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
   wall: WallRenderer,
   lens: LensRenderer,
   code: CodeRenderer,
+  branches: BranchesRenderer,
+  constellation: ConstellationRenderer,
   messages: MessagesRenderer,
 };
 
