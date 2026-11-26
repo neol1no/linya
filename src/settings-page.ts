@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { artworkFor } from "./artwork";
 import { loadSettings, type Style } from "./settings";
+import { GLOW_STYLES, loadGlow, type GlowSettings } from "./glow-settings";
 
 const inApp = "__TAURI_INTERNALS__" in window;
 const send = (event: string, payload?: unknown) => (inApp ? emit(event, payload).catch(console.error) : undefined);
@@ -243,6 +244,48 @@ function showOffset() {
   $("#offset").textContent = `${ms > 0 ? "+" : ms < 0 ? "−" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 }
 showOffset();
+
+// edge light
+let glow: GlowSettings = loadGlow();
+const saveGlow = () => {
+  localStorage.setItem("glow", JSON.stringify(glow));
+  send("glow-settings", glow);
+  document.body.classList.toggle("glow-off", !glow.enabled);
+};
+const glowOn = $<HTMLInputElement>("#glow-on");
+const glowIntensity = $<HTMLInputElement>("#glow-intensity");
+glowOn.checked = glow.enabled;
+document.body.classList.toggle("glow-off", !glow.enabled);
+glowIntensity.value = String(glow.intensity);
+const paintRange = () => glowIntensity.style.setProperty("--fill", `${((glow.intensity - 0.2) / 1.3) * 100}%`);
+paintRange();
+glowOn.onchange = () => ((glow.enabled = glowOn.checked), saveGlow());
+glowIntensity.oninput = () => {
+  glow.intensity = Number(glowIntensity.value);
+  paintRange();
+  saveGlow();
+  glowGrid.querySelectorAll("iframe").forEach((f) => f.contentWindow?.postMessage({ intensity: glow.intensity }, "*"));
+};
+const glowGrid = $("#glow-styles");
+for (const s of GLOW_STYLES) {
+  const b = document.createElement("button");
+  b.className = "tile glow-tile";
+  b.dataset.v = s.id;
+  b.innerHTML = `<div class="frame"><iframe tabindex="-1"></iframe></div><b></b><small></small>`;
+  b.querySelector("iframe")!.src = `glow.html?demo&style=${s.id}&intensity=${glow.intensity}`;
+  b.querySelector("b")!.textContent = s.name;
+  b.querySelector("small")!.textContent = s.about;
+  b.onclick = () => {
+    glow.style = s.id;
+    glow.enabled = glowOn.checked = true;
+    markGlow();
+    saveGlow();
+  };
+  glowGrid.append(b);
+}
+const markGlow = () =>
+  glowGrid.querySelectorAll<HTMLElement>(".tile").forEach((t) => t.classList.toggle("sel", t.dataset.v === glow.style));
+markGlow();
 
 // follow the album colour and what's playing
 const applyAccent = (accent: string) => document.documentElement.style.setProperty("--accent", accent);

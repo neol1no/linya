@@ -11,6 +11,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: "index.html",
+        glow: "glow.html",
         settings: "settings.html",
       },
     },

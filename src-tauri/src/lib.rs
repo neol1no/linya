@@ -1,9 +1,12 @@
+mod audio;
 mod media;
 
 use media::Artwork;
 use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize,
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -150,6 +153,12 @@ fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), String
     // Click-through.
     win.set_ignore_cursor_events(true).map_err(e)?;
     win.show().map_err(e)?;
+    // The edge light moves with the lyrics.
+    if let Some(g) = app.get_webview_window("glow")
+        && g.is_visible().unwrap_or(false)
+    {
+        fit_glow(&g, mon).map_err(e)?;
+    }
     Ok((idx, monitors.len()))
 }
 
@@ -180,6 +189,39 @@ fn monitors_info(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
         })
         .collect())
 }
+
+/// The edge light: a click-through layer over the whole primary monitor.
+#[tauri::command]
+fn glow_place(app: AppHandle, audio: tauri::State<AudioRun>, visible: bool) -> Result<(), String> {
+    let win = app.get_webview_window("glow").ok_or("no glow window")?;
+    let e = |x: tauri::Error| x.to_string();
+    let mut run = audio.0.lock().unwrap();
+    if let Some(r) = run.take() {
+        r.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    if !visible {
+        return win.hide().map_err(e);
+    }
+    *run = Some(audio::start(app.clone()));
+    // Light up the screen the lyrics are on.
+    let mon = app
+        .get_webview_window("overlay")
+        .and_then(|o| o.current_monitor().ok().flatten())
+        .or(win.primary_monitor().map_err(e)?)
+        .ok_or("no monitor")?;
+    fit_glow(&win, &mon).map_err(e)?;
+    win.set_ignore_cursor_events(true).map_err(e)?;
+    win.set_always_on_top(true).map_err(e)?;
+    win.show().map_err(e)
+}
+
+fn fit_glow(win: &tauri::WebviewWindow, mon: &tauri::Monitor) -> tauri::Result<()> {
+    win.set_size(*mon.size())?;
+    win.set_position(*mon.position())
+}
+
+#[derive(Default)]
+struct AudioRun(Mutex<Option<Arc<AtomicBool>>>);
 
 #[tauri::command]
 // async: building a window inside a sync command deadlocks WebView2 on Windows (a blank white window).
@@ -301,6 +343,7 @@ pub fn run() {
             open_lyrics_folder,
             get_artwork,
             apply_layout,
+            glow_place,
             open_settings,
             lyrics_visible,
             monitors_info,
@@ -309,6 +352,7 @@ pub fn run() {
             // The frontend calls apply_layout with the saved settings once it has loaded.
             let artwork = Artwork::default();
             app.manage(artwork.clone());
+            app.manage(AudioRun::default());
             build_tray(app.handle())?;
             media::spawn_watcher(app.handle().clone(), artwork);
             Ok(())
