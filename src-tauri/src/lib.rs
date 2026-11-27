@@ -1,5 +1,6 @@
 mod audio;
 mod media;
+mod system;
 
 use media::Artwork;
 use serde::Deserialize;
@@ -162,6 +163,45 @@ fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), String
     Ok((idx, monitors.len()))
 }
 
+/// Media keys for the notch. Async so the blocking WinRT calls stay off the main thread.
+#[tauri::command]
+async fn media_control(action: String, position_ms: Option<f64>) -> Result<(), String> {
+    media::control(&action, position_ms).map_err(|e| e.to_string())
+}
+
+/// The notch window never changes size (resizing a transparent window flickers).
+/// Instead it is click-through except over the black blob, whose size the page
+/// reports here in logical px.
+#[derive(Default)]
+struct NotchHit(Mutex<(f64, f64)>);
+
+/// Room for the open panel; matches SIZE.open in src/notch.ts plus a margin for its shadow.
+const NOTCH_W: f64 = 620.0;
+const NOTCH_H: f64 = 192.0;
+
+#[tauri::command]
+fn notch_place(app: AppHandle, visible: bool) -> Result<(), String> {
+    let win = app.get_webview_window("notch").ok_or("no notch window")?;
+    let e = |x: tauri::Error| x.to_string();
+    if !visible {
+        return win.hide().map_err(e);
+    }
+    let mon = win.primary_monitor().map_err(e)?.ok_or("no monitor")?;
+    let scale = mon.scale_factor();
+    let (w, h) = ((NOTCH_W * scale) as u32, (NOTCH_H * scale) as u32);
+    win.set_size(PhysicalSize::new(w, h)).map_err(e)?;
+    win.set_position(PhysicalPosition::new(
+        mon.position().x + (mon.size().width as i32 - w as i32) / 2,
+        mon.position().y,
+    ))
+    .map_err(e)?;
+    if !win.is_visible().unwrap_or(false) {
+        win.set_always_on_top(true).map_err(e)?;
+        win.show().map_err(e)?;
+    }
+    Ok(())
+}
+
 /// Monitors for the settings' screen picker, in the order apply_layout counts them.
 #[derive(serde::Serialize)]
 struct MonitorInfo {
@@ -188,6 +228,65 @@ fn monitors_info(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
             primary: primary.as_ref().is_some_and(|p| p.position() == m.position()),
         })
         .collect())
+}
+
+#[tauri::command]
+fn system_stats(prev: tauri::State<system::CpuTimes>) -> Result<system::Stats, String> {
+    system::read(&prev).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn notch_hit(hit: tauri::State<NotchHit>, width: f64, height: f64) {
+    *hit.0.lock().unwrap() = (width, height);
+}
+
+/// Lets clicks through the notch window everywhere but the blob (top centre).
+fn spawn_notch_hover(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut ignoring = None;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            let Some(win) = app.get_webview_window("notch") else {
+                continue;
+            };
+            if !win.is_visible().unwrap_or(false) {
+                continue;
+            }
+            let (Ok(c), Ok(p), Ok(sz), Ok(scale)) = (
+                win.cursor_position(),
+                win.outer_position(),
+                win.outer_size(),
+                win.scale_factor(),
+            ) else {
+                continue;
+            };
+            let (bw, bh) = *app.state::<NotchHit>().0.lock().unwrap();
+            let cx = p.x as f64 + sz.width as f64 / 2.0;
+            let inside = (c.x - cx).abs() <= bw * scale / 2.0
+                && c.y >= p.y as f64
+                && c.y <= p.y as f64 + bh * scale
+               ;
+            if ignoring != Some(!inside) {
+                ignoring = Some(!inside);
+                let _ = win.set_ignore_cursor_events(!inside);
+            }
+        }
+    });
+}
+
+/// Clicking a window with this style doesn't take focus from the app you're in.
+fn no_activate(win: &tauri::WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
+    };
+    if let Ok(h) = win.hwnd() {
+        let hwnd = HWND(h.0 as _);
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE.0 as isize);
+        }
+    }
 }
 
 /// The edge light: a click-through layer over the whole primary monitor.
@@ -343,6 +442,10 @@ pub fn run() {
             open_lyrics_folder,
             get_artwork,
             apply_layout,
+            media_control,
+            notch_place,
+            notch_hit,
+            system_stats,
             glow_place,
             open_settings,
             lyrics_visible,
@@ -352,7 +455,15 @@ pub fn run() {
             // The frontend calls apply_layout with the saved settings once it has loaded.
             let artwork = Artwork::default();
             app.manage(artwork.clone());
+            app.manage(NotchHit(Mutex::new((200.0, 34.0))));
             app.manage(AudioRun::default());
+            app.manage(system::CpuTimes::default());
+            for label in ["notch", "glow"] {
+                if let Some(w) = app.get_webview_window(label) {
+                    no_activate(&w);
+                }
+            }
+            spawn_notch_hover(app.handle().clone());
             build_tray(app.handle())?;
             media::spawn_watcher(app.handle().clone(), artwork);
             Ok(())

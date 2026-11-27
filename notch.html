@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/notch.css" />
+    <title>Linya notch</title>
+    <script type="module" src="/src/notch.ts" defer></script>
+  </head>
+  <body>
+    <div id="notch">
+      <!-- Closed: a pill with the cover, a level meter and a hairline of progress. -->
+      <div class="pill">
+        <img class="pill-art art-src" alt="" />
+        <div class="eq"><i></i><i></i><i></i><i></i></div>
+        <div class="mini"><div class="mini-fill fill-src"></div></div>
+      </div>
+
+      <!-- A Windows notification: the pill stretches to show it for a few seconds. -->
+      <div class="toast">
+        <img class="toast-icon" alt="" />
+        <div class="toast-text">
+          <small class="toast-app"></small>
+          <b class="toast-title"></b>
+          <span class="toast-body"></span>
+        </div>
+      </div>
+
+      <!-- Open: icon tabs, then a row of cards per tab. -->
+      <div class="head">
+        <div class="tabs">
+          <span class="tab-pill"></span>
+          <button data-tab="home" aria-label="Home" title="Home">
+            <svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z" /></svg>
+          </button>
+          <button data-tab="music" aria-label="Music" title="Music">
+            <svg viewBox="0 0 24 24">
+              <path d="M9 18V6l10-2v12" />
+              <circle cx="6.5" cy="18" r="2.5" />
+              <circle cx="16.5" cy="16" r="2.5" />
+            </svg>
+          </button>
+          <button data-tab="calendar" aria-label="Calendar" title="Calendar">
+            <svg viewBox="0 0 24 24">
+              <rect x="4" y="5" width="16" height="15" rx="3" />
+              <path d="M4 10h16M9 3v4M15 3v4" />
+            </svg>
+          </button>
+          <button data-tab="system" aria-label="System" title="System">
+            <svg viewBox="0 0 24 24">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+              <path d="M10 2v4M14 2v4M10 18v4M14 18v4M2 10h4M2 14h4M18 10h4M18 14h4" />
+            </svg>
+          </button>
+        </div>
+        <span class="head-title"></span>
+        <button class="gear" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Home -->
+      <div class="page" data-page="home">
+        <div class="card now">
+          <img class="now-art art-src" alt="" />
+          <div class="now-text">
+            <small class="label">Now playing</small>
+            <b class="title-src"></b>
+            <span class="artist-src"></span>
+            <div class="thin"><div class="fill-src"></div></div>
+          </div>
+          <button class="round play-btn" data-act="toggle" aria-label="Play or pause">
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+          </button>
+        </div>
+        <div class="card focus">
+          <small class="label focus-state">Focus</small>
+          <div class="focus-time">25:00</div>
+          <div class="focus-bar"><div></div></div>
+          <div class="focus-btns">
+            <button class="round small" id="focus-go" aria-label="Start or pause focus">
+              <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+              <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+            </button>
+            <button class="ghost-btn" id="focus-reset">Reset</button>
+          </div>
+        </div>
+        <div class="card dial">
+          <svg viewBox="0 0 100 100" class="analog">
+            <g class="ticks"></g>
+            <line class="hand h" x1="50" y1="50" x2="50" y2="28" />
+            <line class="hand m" x1="50" y1="50" x2="50" y2="17" />
+            <line class="hand s" x1="50" y1="58" x2="50" y2="13" />
+            <circle cx="50" cy="50" r="2.6" class="pin" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Music -->
+      <div class="page" data-page="music">
+        <div class="card player">
+          <img class="big-art art-src" alt="" />
+          <div class="player-main">
+            <b class="title-src"></b>
+            <span class="artist-src"></span>
+            <div class="bar">
+              <span class="elapsed">0:00</span>
+              <div class="track">
+                <div class="fill fill-src"></div>
+                <div class="knob"></div>
+              </div>
+              <span class="left">0:00</span>
+            </div>
+            <div class="controls">
+              <button data-act="prev" aria-label="Previous">
+                <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>
+              </button>
+              <button data-act="toggle" class="round play-btn" aria-label="Play or pause">
+                <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+                <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+              </button>
+              <button data-act="next" aria-label="Next">
+                <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="card source">
+          <small class="label">Playing from</small>
+          <b class="source-name"></b>
+          <div class="viz"></div>
+          <small class="state-text"></small>
+        </div>
+      </div>
+
+      <!-- Calendar -->
+      <div class="page" data-page="calendar">
+        <div class="card month"></div>
+        <div class="card today">
+          <small class="label today-weekday"></small>
+          <div class="today-num"></div>
+          <span class="today-month"></span>
+          <div class="today-foot"><span class="today-week"></span><span class="today-time"></span></div>
+        </div>
+      </div>
+
+      <!-- System -->
+      <div class="page" data-page="system">
+        <div class="card stat cpu">
+          <div class="stat-top"><small class="label">CPU</small><b class="stat-val">–</b></div>
+          <svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="var(--accent)" stop-opacity=".45" />
+                <stop offset="1" stop-color="var(--accent)" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <path class="spark-area" />
+            <path class="spark-line" />
+          </svg>
+          <small class="stat-sub">Last minute</small>
+        </div>
+        <div class="card stat mem">
+          <div class="stat-top"><small class="label">Memory</small><b class="stat-val">–</b></div>
+          <div class="meter"><div></div></div>
+          <small class="stat-sub"></small>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

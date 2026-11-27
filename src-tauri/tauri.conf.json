@@ -26,6 +26,21 @@
         "visible": false
       },
       {
+        "label": "notch",
+        "title": "Linya notch",
+        "url": "notch.html",
+        "width": 400,
+        "height": 170,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "visible": false
+      },
+      {
         "label": "glow",
         "title": "Linya edge light",
         "url": "glow.html",

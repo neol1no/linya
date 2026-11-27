@@ -287,6 +287,14 @@ const markGlow = () =>
   glowGrid.querySelectorAll<HTMLElement>(".tile").forEach((t) => t.classList.toggle("sel", t.dataset.v === glow.style));
 markGlow();
 
+// notch
+const notchOn = $<HTMLInputElement>("#notch-on");
+notchOn.checked = localStorage.getItem("notch") !== "off";
+notchOn.onchange = () => {
+  localStorage.setItem("notch", notchOn.checked ? "on" : "off");
+  send("notch-enabled", notchOn.checked);
+};
+
 // follow the album colour and what's playing
 const applyAccent = (accent: string) => document.documentElement.style.setProperty("--accent", accent);
 const saved = localStorage.getItem("palette");
@@ -294,6 +302,12 @@ if (saved) applyAccent(JSON.parse(saved).accent);
 
 if (inApp) {
   listen<{ accent: string }>("palette", ({ payload }) => applyAccent(payload.accent));
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".now-ctl button")) {
+    b.onclick = () => {
+      if (b.dataset.act === "toggle") $("#now").classList.toggle("playing");
+      call("media_control", { action: b.dataset.act });
+    };
+  }
   import("./media").then(({ onMedia, trackId, positionMs }) => {
     let seq = 0;
     let duration = 0;

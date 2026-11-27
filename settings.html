@@ -42,6 +42,12 @@
             <rect x="7.5" y="7.5" width="9" height="9" rx="2.5" /></svg
           >Edge light
         </button>
+        <button data-page="notch">
+          <svg viewBox="0 0 24 24">
+            <path d="M8 3h8v2.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3z" />
+            <rect x="3" y="3" width="18" height="18" rx="5" /></svg
+          >Notch player
+        </button>
       </div>
 
       <div class="now" id="now">
@@ -50,6 +56,18 @@
           <div class="now-text"><b></b><small></small></div>
         </div>
         <div class="now-bar"><div></div></div>
+        <div class="now-ctl">
+          <button data-act="prev" aria-label="Previous">
+            <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>
+          </button>
+          <button data-act="toggle" class="now-play" aria-label="Play or pause">
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+          </button>
+          <button data-act="next" aria-label="Next">
+            <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
+          </button>
+        </div>
       </div>
     </nav>
 
@@ -194,6 +212,27 @@
         <div class="grid two spot" id="glow-styles"></div>
       </section>
 
+      <section id="notch">
+        <header>
+          <h1>Notch player</h1>
+          <p>
+            A small pill at the top of your main screen. Hover it for music, your day, your system and notifications.
+            Swipe sideways to change tabs.
+          </p>
+        </header>
+        <div class="card glass">
+          <label class="row">
+            <i class="ico"
+              ><svg viewBox="0 0 24 24">
+                <path d="M8 3h8v2.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3z" />
+                <rect x="3" y="3" width="18" height="18" rx="5" /></svg
+            ></i>
+            <span><b>Show the notch player</b><small>Hidden automatically when nothing is playing.</small></span>
+            <input type="checkbox" class="switch" id="notch-on" />
+          </label>
+        </div>
+        <div class="preview notch-stage glass"><iframe src="notch.html?open" title="Notch preview"></iframe></div>
+      </section>
     </main>
   </body>
 </html>

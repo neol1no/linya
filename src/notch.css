@@ -1,0 +1,883 @@
+:root {
+  --accent: hsl(330 85% 62%);
+  font-family: "Inter Variable", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+svg {
+  display: block;
+  shape-rendering: geometricPrecision;
+}
+/* Covers and icons are pictures, not things to drag out of the notch. */
+img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* The black blob hangs from the top edge of the screen. Closed it's a small pill;
+   hovered it grows into a panel of cards. Sizes match SIZE in notch.ts. */
+#notch {
+  --ease: cubic-bezier(0.32, 1.25, 0.4, 1);
+  --soft: cubic-bezier(0.2, 0.8, 0.3, 1);
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: 200px;
+  height: 34px;
+  background: #000;
+  border-radius: 0 0 17px 17px;
+  overflow: hidden;
+  color: #fff;
+  transition:
+    width 0.42s var(--ease),
+    height 0.42s var(--ease),
+    border-radius 0.42s var(--ease),
+    box-shadow 0.42s ease;
+}
+#notch.open {
+  width: 600px;
+  height: 172px;
+  border-radius: 0 0 30px 30px;
+  /* No outer shadow: the window edge would cut it off into a visible box. */
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+/* A faint wash of the album colour from the top, only while open. */
+#notch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(70% 90% at 20% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+#notch.open::before {
+  opacity: 1;
+}
+
+/* closed pill */
+
+/* Fixed at the closed size and centred, so its progress line never stretches with the blob. */
+.pill {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 200px;
+  height: 34px;
+  translate: -50% 0;
+  /* Comes back only once the blob has nearly shrunk to fit it. */
+  transition: opacity 0.2s ease 0.22s;
+}
+.open .pill,
+.toasting .pill {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease;
+}
+
+/* notification */
+
+#notch.toasting:not(.open) {
+  width: 440px;
+  height: 62px;
+  border-radius: 0 0 24px 24px;
+}
+.toast {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 440px;
+  height: 62px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 20px 0;
+  box-sizing: border-box;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.toasting:not(.open) .toast {
+  opacity: 1;
+  transition: opacity 0.3s ease 0.12s;
+}
+.toasting:not(.open) .toast-icon,
+.toasting:not(.open) .toast-text {
+  animation: toast-in 0.55s var(--ease) both;
+}
+.toasting:not(.open) .toast-text {
+  animation-delay: 0.06s;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.92);
+    filter: blur(4px);
+  }
+}
+.toast-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 10px;
+  object-fit: contain;
+  image-rendering: auto;
+  background: linear-gradient(135deg, var(--accent), #333);
+}
+.toast-icon[src] {
+  background: none;
+}
+.toast-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.toast-text > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toast-app {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.45);
+}
+.toast-title {
+  font-size: 13px;
+}
+.toast-body {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.pill-art {
+  position: absolute;
+  left: 9px;
+  top: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.art-src {
+  background: linear-gradient(135deg, var(--accent), #222);
+}
+.art-src:not([src]) {
+  visibility: hidden;
+}
+.mini {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.mini-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+/* Four little bars that bounce while music plays. */
+.eq {
+  position: absolute;
+  right: 14px;
+  top: 10px;
+  height: 14px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.eq i,
+.viz i {
+  width: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: height 0.3s ease;
+}
+.playing .eq i,
+.playing .viz i {
+  animation: bounce 0.9s ease-in-out infinite;
+}
+.eq i:nth-child(2) {
+  animation-delay: -0.3s !important;
+}
+.eq i:nth-child(3) {
+  animation-delay: -0.6s !important;
+}
+.eq i:nth-child(4) {
+  animation-delay: -0.15s !important;
+}
+@keyframes bounce {
+  0%,
+  100% {
+    height: 4px;
+  }
+  50% {
+    height: 14px;
+  }
+}
+
+/* open: header */
+
+.head,
+.page {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.open .head {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.3s ease 0.1s;
+}
+/* Header and pages have the open size fixed and centred: while the blob grows it only
+   clips them, instead of re-laying out every card on every frame (that was the lag). */
+.head {
+  position: absolute;
+  left: 50%;
+  width: 572px;
+  translate: -50% 0;
+  top: 8px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tabs {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.tabs button {
+  position: relative;
+  z-index: 1;
+  width: 30px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.45);
+  transition: color 0.2s ease;
+}
+.tabs button:hover {
+  color: rgba(255, 255, 255, 0.8);
+}
+.tabs button.sel {
+  color: #fff;
+}
+.tabs svg,
+.gear svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab-pill {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 30px;
+  height: 22px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.35s var(--ease);
+}
+.head-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+}
+.gear {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.5);
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.4s var(--ease);
+}
+.gear:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  transform: rotate(60deg);
+}
+/* The level meter rides along in the header while open. */
+.open .eq {
+  right: 56px;
+  top: 15px;
+}
+
+/* open: pages of cards */
+
+.page {
+  position: absolute;
+  left: 50%;
+  width: 580px;
+  translate: -50% 0;
+  top: 42px;
+  height: 120px;
+  contain: layout paint;
+  display: grid;
+  gap: 8px;
+}
+.open .page.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+.page[data-page="home"] {
+  grid-template-columns: 1.65fr 1fr 120px;
+}
+.page[data-page="music"] {
+  grid-template-columns: 1fr 140px;
+}
+.page[data-page="calendar"] {
+  grid-template-columns: 1fr 150px;
+}
+.page[data-page="system"] {
+  grid-template-columns: 1fr 1fr;
+}
+
+.card {
+  position: relative;
+  min-width: 0;
+  border-radius: 18px;
+  padding: 12px;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.035));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+/* Cards arrive one after another: drop in, sharpen, settle. */
+.page.enter .card {
+  animation: card-in 0.55s var(--ease) both;
+}
+.page.enter .card:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.page.enter .card:nth-child(3) {
+  animation-delay: 0.1s;
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    /* On a tab change the cards slide in from the side you swiped towards. */
+    transform: translate(calc(var(--dir, 0) * 36px), calc((1 - var(--dir, 0) * var(--dir, 0)) * -10px)) scale(0.94);
+  }
+}
+.label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.45);
+}
+b {
+  font-weight: 650;
+}
+
+.round {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: #000;
+  transition: transform 0.15s ease;
+}
+.round:hover {
+  transform: scale(1.07);
+}
+.round:active {
+  transform: scale(0.92);
+}
+.round.small {
+  width: 28px;
+  height: 28px;
+}
+.round svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+.i-pause,
+.playing .play-btn .i-play,
+.running .i-play {
+  display: none;
+}
+.playing .play-btn .i-pause,
+.running .i-pause {
+  display: block;
+}
+
+/* Home: now playing */
+.now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.now-art {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  border-radius: 13px;
+  object-fit: cover;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.now-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.now-text b,
+.now-text span,
+.player-main b,
+.player-main span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.now-text b {
+  font-size: 14px;
+  margin-top: 2px;
+}
+.now-text span {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.thin {
+  margin-top: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.thin div {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #fff), #fff);
+}
+
+/* Home: focus timer */
+.focus {
+  display: flex;
+  flex-direction: column;
+}
+.focus-time {
+  font-size: 30px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+.focus-bar {
+  height: 3px;
+  margin: 6px 0 auto;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.focus-bar div {
+  height: 100%;
+  background: var(--accent);
+}
+.focus-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ghost-btn {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.ghost-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.focus.running .focus-state {
+  color: var(--accent);
+}
+.focus.done {
+  animation: done 1.2s ease 2;
+}
+@keyframes done {
+  50% {
+    box-shadow:
+      inset 0 0 0 2px var(--accent),
+      0 0 20px color-mix(in srgb, var(--accent) 50%, transparent);
+  }
+}
+
+/* Home: analogue clock */
+.dial {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+}
+.analog {
+  width: 100%;
+  height: 100%;
+}
+.ticks line {
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.ticks line.major {
+  stroke: rgba(255, 255, 255, 0.8);
+  stroke-width: 2.2;
+}
+.hand {
+  stroke-linecap: round;
+}
+.hand.h {
+  stroke: #fff;
+  stroke-width: 4;
+}
+.hand.m {
+  stroke: #fff;
+  stroke-width: 2.6;
+}
+.hand.s {
+  stroke: var(--accent);
+  stroke-width: 1.3;
+}
+.pin {
+  fill: var(--accent);
+  stroke: #000;
+  stroke-width: 1.2;
+}
+
+/* Music: big player */
+.player {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+/* The cover throws its own colour as a glow behind the card. */
+.player::before {
+  content: "";
+  position: absolute;
+  left: -20px;
+  top: -20px;
+  width: 160px;
+  height: 160px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 35%, transparent), transparent);
+  pointer-events: none;
+}
+.big-art {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex: none;
+  border-radius: 14px;
+  object-fit: cover;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+.player-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.player-main b {
+  font-size: 15px;
+}
+.player-main span {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 1px;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.45);
+}
+.track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+}
+/* A taller invisible strip makes the bar easy to hit. */
+.track::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+.fill {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #fff), #fff);
+}
+.knob {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  translate: -50% -50%;
+  scale: 0;
+  transition: scale 0.2s var(--ease);
+}
+.track:hover .knob {
+  scale: 1;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 6px;
+}
+.controls button:not(.round) svg {
+  width: 17px;
+  height: 17px;
+  fill: rgba(255, 255, 255, 0.85);
+  transition:
+    fill 0.15s ease,
+    transform 0.15s ease;
+}
+.controls button:not(.round):hover svg {
+  fill: #fff;
+  transform: scale(1.12);
+}
+.controls button:not(.round):active svg {
+  transform: scale(0.9);
+}
+
+/* Music: where it's playing from, plus a level meter */
+.source {
+  display: flex;
+  flex-direction: column;
+}
+.source-name {
+  font-size: 15px;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.viz {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 8px 0 6px;
+}
+.viz i {
+  width: 4px;
+}
+@keyframes viz {
+  0%,
+  100% {
+    height: 4px;
+  }
+  50% {
+    height: var(--h);
+  }
+}
+.playing .viz i {
+  animation: viz 1s ease-in-out infinite;
+}
+.viz i:nth-child(3n) {
+  --h: 30px;
+  animation-delay: -0.2s !important;
+}
+.viz i:nth-child(3n + 1) {
+  --h: 20px;
+  animation-delay: -0.55s !important;
+  animation-duration: 0.8s !important;
+}
+.viz i:nth-child(3n + 2) {
+  --h: 38px;
+  animation-delay: -0.8s !important;
+  animation-duration: 1.15s !important;
+}
+.viz i:nth-child(4n) {
+  opacity: 0.7;
+}
+.state-text {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* Calendar */
+.month {
+  display: flex;
+  gap: 14px;
+}
+.month-name {
+  width: 74px;
+  flex: none;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.month .grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: 13.5px;
+  align-items: center;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.month .grid b {
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.35);
+}
+.month .grid i {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 13.5px;
+}
+.month .grid i.past {
+  color: rgba(255, 255, 255, 0.3);
+}
+.month .grid i.today {
+  justify-self: center;
+  width: 17px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+.today {
+  display: flex;
+  flex-direction: column;
+}
+.today-weekday {
+  color: var(--accent);
+}
+.today-num {
+  font-size: 46px;
+  font-weight: 250;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  margin-top: 2px;
+}
+.today-month {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.today-foot {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
+/* System */
+.stat {
+  display: flex;
+  flex-direction: column;
+}
+.stat-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.stat-val {
+  font-size: 22px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+}
+.spark {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  margin: 4px 0;
+  overflow: visible;
+}
+.spark-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.spark-area {
+  fill: url(#spark-fill);
+}
+.stat-sub {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.45);
+}
+.meter {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+.meter div {
+  height: 10px;
+  min-width: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.5), #fff);
+  transition: width 0.8s var(--soft);
+  position: relative;
+}
+.meter {
+  position: relative;
+}
+.meter::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+}

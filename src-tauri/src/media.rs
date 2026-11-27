@@ -194,3 +194,27 @@ pub fn spawn_watcher(app: AppHandle, artwork: Artwork) {
         }
     });
 }
+
+/// Play/pause, skip or seek on whatever `pick_session` would report.
+pub fn control(action: &str, position_ms: Option<f64>) -> windows::core::Result<()> {
+    let m = Manager::RequestAsync()?.join()?;
+    let Some(s) = pick_session(&m) else { return Ok(()) };
+    match action {
+        "toggle" => {
+            s.TryTogglePlayPauseAsync()?.join()?;
+        }
+        "next" => {
+            s.TrySkipNextAsync()?.join()?;
+        }
+        "prev" => {
+            s.TrySkipPreviousAsync()?.join()?;
+        }
+        "seek" => {
+            let start = s.GetTimelineProperties()?.StartTime()?.duration;
+            let ticks = (position_ms.unwrap_or(0.0).max(0.0) * 10_000.0) as i64;
+            s.TryChangePlaybackPositionAsync(start + ticks)?.join()?;
+        }
+        _ => {}
+    }
+    Ok(())
+}

@@ -11,6 +11,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: "index.html",
+        notch: "notch.html",
         glow: "glow.html",
         settings: "settings.html",
       },
