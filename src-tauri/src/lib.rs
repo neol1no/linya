@@ -1,5 +1,7 @@
 mod audio;
+mod icons;
 mod media;
+mod notify;
 mod system;
 
 use media::Artwork;
@@ -466,6 +468,7 @@ pub fn run() {
             spawn_notch_hover(app.handle().clone());
             build_tray(app.handle())?;
             media::spawn_watcher(app.handle().clone(), artwork);
+            notify::spawn(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())
