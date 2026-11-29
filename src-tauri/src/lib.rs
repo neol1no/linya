@@ -1,4 +1,5 @@
 mod audio;
+mod fullscreen;
 mod icons;
 mod media;
 mod notify;
@@ -264,10 +265,11 @@ fn spawn_notch_hover(app: AppHandle) {
             };
             let (bw, bh) = *app.state::<NotchHit>().0.lock().unwrap();
             let cx = p.x as f64 + sz.width as f64 / 2.0;
+            // A game in front owns the cursor: a stray flick over the notch mustn't grab the click.
             let inside = (c.x - cx).abs() <= bw * scale / 2.0
                 && c.y >= p.y as f64
                 && c.y <= p.y as f64 + bh * scale
-               ;
+                && !fullscreen::app_has_cursor();
             if ignoring != Some(!inside) {
                 ignoring = Some(!inside);
                 let _ = win.set_ignore_cursor_events(!inside);
