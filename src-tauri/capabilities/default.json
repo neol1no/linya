@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Window controls and the hosts lyrics are fetched from",
-  "windows": ["overlay", "notch", "glow", "settings"],
+  "windows": ["overlay", "notch", "glow", "settings", "taskbar"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

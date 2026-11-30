@@ -4,6 +4,7 @@ mod icons;
 mod media;
 mod notify;
 mod system;
+mod taskbar;
 
 use media::Artwork;
 use serde::Deserialize;
@@ -157,6 +158,21 @@ fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), String
     // Click-through.
     win.set_ignore_cursor_events(true).map_err(e)?;
     win.show().map_err(e)?;
+    // Full-screen lyrics cover Windows' taskbar on that screen, so bring our own (if wanted).
+    if let Some(bar) = app.get_webview_window("taskbar") {
+        let tb = app.state::<taskbar::Taskbar>();
+        // Placed here, hidden; taskbar::spawn_reveal shows it when the cursor reaches the bottom edge.
+        *tb.area.lock().unwrap() = if layout.mode == "stage" && tb.on.load(std::sync::atomic::Ordering::Relaxed) {
+            let h = (48.0 * mon.scale_factor()) as u32;
+            let (x, y) = (mon.position().x, mon.position().y + mon.size().height as i32 - h as i32);
+            bar.set_size(PhysicalSize::new(mon.size().width, h)).map_err(e)?;
+            bar.set_position(PhysicalPosition::new(x, y)).map_err(e)?;
+            bar.set_always_on_top(true).map_err(e)?;
+            Some((x, y, mon.size().width as i32, h as i32))
+        } else {
+            None
+        };
+    }
     // The edge light moves with the lyrics.
     if let Some(g) = app.get_webview_window("glow")
         && g.is_visible().unwrap_or(false)
@@ -231,6 +247,32 @@ fn monitors_info(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
             primary: primary.as_ref().is_some_and(|p| p.position() == m.position()),
         })
         .collect())
+}
+
+#[tauri::command]
+fn taskbar_enabled(tb: tauri::State<taskbar::Taskbar>, on: bool) {
+    tb.on.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+// async: enumerating windows and reading icons stays off the main thread.
+#[tauri::command]
+async fn taskbar_windows(app: AppHandle) -> Vec<taskbar::Group> {
+    taskbar::list(&app.state::<taskbar::Taskbar>())
+}
+
+#[tauri::command]
+fn taskbar_activate(tb: tauri::State<taskbar::Taskbar>, hwnd: isize) {
+    taskbar::activate(&tb, hwnd);
+}
+
+#[tauri::command]
+fn taskbar_launch(tb: tauri::State<taskbar::Taskbar>, lnk: String) {
+    taskbar::launch(&tb, &lnk);
+}
+
+#[tauri::command]
+fn taskbar_start() {
+    taskbar::start_menu();
 }
 
 #[tauri::command]
@@ -438,6 +480,7 @@ fn tray_image() -> tauri::image::Image<'static> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(taskbar::Taskbar::default())
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![
             cache_get,
@@ -453,6 +496,11 @@ pub fn run() {
             glow_place,
             open_settings,
             lyrics_visible,
+            taskbar_enabled,
+            taskbar_windows,
+            taskbar_activate,
+            taskbar_launch,
+            taskbar_start,
             monitors_info,
         ])
         .setup(|app| {
@@ -468,6 +516,7 @@ pub fn run() {
                 }
             }
             spawn_notch_hover(app.handle().clone());
+            taskbar::spawn_reveal(app.handle().clone());
             build_tray(app.handle())?;
             media::spawn_watcher(app.handle().clone(), artwork);
             notify::spawn(app.handle().clone());

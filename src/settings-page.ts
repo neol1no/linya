@@ -287,6 +287,15 @@ const markGlow = () =>
   glowGrid.querySelectorAll<HTMLElement>(".tile").forEach((t) => t.classList.toggle("sel", t.dataset.v === glow.style));
 markGlow();
 
+// stand-in taskbar (full-screen mode)
+const taskbarOn = $<HTMLInputElement>("#taskbar-on");
+taskbarOn.checked = localStorage.getItem("taskbar") !== "off";
+taskbarOn.onchange = async () => {
+  localStorage.setItem("taskbar", taskbarOn.checked ? "on" : "off");
+  await call("taskbar_enabled", { on: taskbarOn.checked });
+  send("taskbar-enabled");
+};
+
 // notch
 const notchOn = $<HTMLInputElement>("#notch-on");
 notchOn.checked = localStorage.getItem("notch") !== "off";

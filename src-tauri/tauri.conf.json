@@ -54,6 +54,21 @@
         "resizable": false,
         "focus": false,
         "visible": false
+      },
+      {
+        "label": "taskbar",
+        "title": "Linya taskbar",
+        "url": "taskbar.html",
+        "width": 1200,
+        "height": 48,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "visible": false
       }
     ],
     "security": {

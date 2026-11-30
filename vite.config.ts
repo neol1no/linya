@@ -14,6 +14,7 @@ export default defineConfig({
         notch: "notch.html",
         glow: "glow.html",
         settings: "settings.html",
+        taskbar: "taskbar.html",
       },
     },
   },

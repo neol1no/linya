@@ -1,0 +1,176 @@
+:root {
+  --accent: hsl(330 85% 62%);
+  font-family: "Inter Variable", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  background: transparent;
+  color: #fff;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  cursor: default;
+}
+img {
+  -webkit-user-drag: none;
+}
+svg {
+  display: block;
+}
+
+.bar {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  background: rgba(18, 18, 22, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  transform: translateY(100%);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.bar.up {
+  transform: none;
+}
+.start,
+.app {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+.start:hover,
+.app:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.start:active,
+.app:active {
+  transform: scale(0.9);
+}
+.start svg {
+  width: 20px;
+  height: 20px;
+  fill: #4cc2ff;
+}
+.apps {
+  display: flex;
+  gap: 4px;
+}
+.app {
+  animation: pop 0.3s cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+.app img {
+  width: 24px;
+  height: 24px;
+}
+.app img:not([src]) {
+  visibility: hidden;
+}
+/* Running indicator: a dot (none for a pinned app that isn't open), a bar for the one in front. */
+.app:not(.running) i {
+  opacity: 0;
+}
+/* Several windows: a second, offset tab behind the indicator. */
+.app.many::after {
+  content: "";
+  position: absolute;
+  inset: 3px 1px 1px 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  pointer-events: none;
+}
+.app i {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 6px;
+  height: 3px;
+  border-radius: 2px;
+  translate: -50% 0;
+  background: rgba(255, 255, 255, 0.5);
+  transition:
+    width 0.25s ease,
+    background-color 0.25s ease;
+}
+.app.active {
+  background: rgba(255, 255, 255, 0.06);
+}
+.app.active i {
+  width: 16px;
+  background: var(--accent);
+}
+.app.gone {
+  transition:
+    transform 0.25s ease,
+    opacity 0.25s ease;
+  transform: scale(0.5);
+  opacity: 0;
+}
+@keyframes pop {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+
+.tray {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 12px;
+}
+.np {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.np.show {
+  opacity: 1;
+}
+.np img {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.np img:not([src]) {
+  display: none;
+}
+.np span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, 0.8);
+}
+.clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.clock b {
+  font-weight: 500;
+}
+.clock small {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.75);
+}

@@ -140,7 +140,11 @@ async function startApp() {
   };
   settings = loadSettings();
   setStyle(settings.style);
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("taskbar_enabled", { on: localStorage.getItem("taskbar") !== "off" }).catch(console.error);
   await relayout(settings);
+  // The settings page flips the stand-in taskbar; placing it again shows or hides it.
+  listen("taskbar-enabled", () => relayout(settings));
 
   listen<Style>("set-style", ({ payload }) => {
     setStyle(payload);
