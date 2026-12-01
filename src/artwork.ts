@@ -14,14 +14,41 @@ export async function artworkFor(trackId: string, isCurrent: () => boolean): Pro
   return null;
 }
 
-/** What to use without a cover. */
-export const fallbackPalette = () => DEFAULT_PALETTE;
+/** The user's own colours, if they chose fixed colours over the cover's (Settings → Lyrics style). */
+export function fixedPalette(): Palette | null {
+  try {
+    const c = JSON.parse(localStorage.getItem("colours") ?? "null");
+    if (c?.mode !== "fixed") return null;
+    const [h1, s1, l1] = rgbToHsl(...hexToRgb(c.a));
+    const [h2, s2, l2] = rgbToHsl(...hexToRgb(c.b));
+    const hsl = (h: number, s: number, l: number) =>
+      `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
+    return {
+      accent: hsl(h1, s1, l1),
+      accent2: hsl(h2, s2, l2),
+      dark: `hsl(${Math.round(h1)} 45% 9%)`,
+      rgbAccent: hexToRgb(c.a),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** What to use without a cover: the fixed colours, else the default pink. */
+export const fallbackPalette = () => fixedPalette() ?? DEFAULT_PALETTE;
+
+const hexToRgb = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.replace("#", ""), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
 
 /**
  * Picks the most prominent hue on the cover and a second one at least 40° away.
  * Nearly grey covers only get a light tint.
  */
 export async function paletteFrom(url: string): Promise<Palette> {
+  const fixed = fixedPalette();
+  if (fixed) return fixed;
   const img = new Image();
   img.src = url;
   await img.decode();

@@ -91,6 +91,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("nav button[data-pa
       markMode(); // the pill measures its buttons, which were hidden
       loadScreens(); // so does the screen map; screens may also have changed
     }
+    if (b.dataset.page === "lyrics") markColours();
   };
 }
 moveNavPill($("nav button.on"));
@@ -160,6 +161,52 @@ requestAnimationFrame(() => {
 });
 markStyle();
 showPreview(settings.style);
+
+// colours
+type Colours = { mode: "cover" | "fixed"; a: string; b: string };
+const colours: Colours = {
+  mode: "cover",
+  a: "#ff4fa3",
+  b: "#8b5cf6",
+  ...JSON.parse(localStorage.getItem("colours") ?? "{}"),
+};
+const colourSeg = $("#colour-mode");
+const pickA = $<HTMLInputElement>("#colour-a");
+const pickB = $<HTMLInputElement>("#colour-b");
+pickA.value = colours.a;
+pickB.value = colours.b;
+function markColours() {
+  colourSeg.querySelectorAll<HTMLElement>("button").forEach((b) => {
+    const on = b.dataset.v === colours.mode;
+    b.classList.toggle("sel", on);
+    if (on && b.offsetWidth) {
+      const pill = colourSeg.querySelector<HTMLElement>(".seg-pill")!;
+      pill.style.width = `${b.offsetWidth}px`;
+      pill.style.transform = `translateX(${b.offsetLeft}px)`;
+    }
+  });
+  $("#fixed-row").classList.toggle("off", colours.mode !== "fixed");
+}
+let colourTimer = 0;
+function saveColours() {
+  localStorage.setItem("colours", JSON.stringify(colours));
+  markColours();
+  // Colour pickers fire on every drag step; tell the windows once it settles.
+  clearTimeout(colourTimer);
+  colourTimer = window.setTimeout(() => {
+    send("colours-changed");
+    $<HTMLIFrameElement>("#style-preview").contentWindow?.location.reload();
+  }, 150);
+}
+colourSeg.querySelectorAll<HTMLButtonElement>("button").forEach((b) => {
+  b.onclick = () => {
+    colours.mode = b.dataset.v as Colours["mode"];
+    saveColours();
+  };
+});
+pickA.oninput = () => ((colours.a = pickA.value), saveColours());
+pickB.oninput = () => ((colours.b = pickB.value), saveColours());
+markColours();
 
 // display
 const visible = $<HTMLInputElement>("#lyrics-visible");

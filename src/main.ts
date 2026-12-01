@@ -145,6 +145,10 @@ async function startApp() {
   await relayout(settings);
   // The settings page flips the stand-in taskbar; placing it again shows or hides it.
   listen("taskbar-enabled", () => relayout(settings));
+  // Fixed colours switched on or off, or changed: work the colours out again (this re-shares them).
+  listen("colours-changed", async () =>
+    setPalette(artUrl ? await paletteFrom(artUrl).catch(fallbackPalette) : fallbackPalette()),
+  );
 
   listen<Style>("set-style", ({ payload }) => {
     setStyle(payload);

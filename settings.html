@@ -95,6 +95,42 @@
             <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
           </button>
         </div>
+        <div class="card glass">
+          <div class="row">
+            <i class="ico"
+              ><svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="8.5" cy="10" r="1.3" />
+                <circle cx="12" cy="7.5" r="1.3" />
+                <circle cx="15.5" cy="10" r="1.3" />
+                <path d="M12 21a2.5 2.5 0 0 1 0-5h1.5a2.5 2.5 0 0 0 0-5" /></svg
+            ></i>
+            <span
+              ><b>Colours</b
+              ><small
+                >Take them from each song's cover, or keep your own everywhere: lyrics, edge light, notch and
+                player.</small
+              ></span
+            >
+            <div class="seg" id="colour-mode">
+              <span class="seg-pill"></span>
+              <button data-v="cover">From cover</button>
+              <button data-v="fixed">Fixed</button>
+            </div>
+          </div>
+          <div class="row" id="fixed-row">
+            <i class="ico"
+              ><svg viewBox="0 0 24 24">
+                <path d="M4 20l4-1 10-10-3-3L5 16z" />
+                <path d="M13.5 7.5l3 3" /></svg
+            ></i>
+            <span><b>Your colours</b><small>Main colour, and a second for gradients and the edge light.</small></span>
+            <div class="swatches">
+              <input type="color" id="colour-a" aria-label="Main colour" />
+              <input type="color" id="colour-b" aria-label="Second colour" />
+            </div>
+          </div>
+        </div>
       </section>
 
       <section id="display">
