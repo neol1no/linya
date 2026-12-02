@@ -15,6 +15,7 @@ import { CodeRenderer } from "./render/code";
 import { ConstellationRenderer } from "./render/constellation";
 import { LensRenderer } from "./render/lens";
 import { MessagesRenderer } from "./render/messages";
+import { GardenRenderer } from "./render/garden";
 import { WallRenderer } from "./render/wall";
 import type { Renderer, TrackInfo } from "./render/types";
 import type { Settings, Style } from "./settings";
@@ -51,6 +52,7 @@ const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
   branches: BranchesRenderer,
   constellation: ConstellationRenderer,
   messages: MessagesRenderer,
+  garden: GardenRenderer,
 };
 
 function makeRenderer(style: Style): Renderer {

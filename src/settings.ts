@@ -10,6 +10,7 @@ export type Style =
   | "branches"
   | "constellation"
   | "messages"
+  | "garden"
 export type Mode = "stage" | "overlay";
 /** `rect`: where you arranged the overlay, [x, y] from the monitor's top-left and [w, h], physical px. */
 export type Settings = {

@@ -63,6 +63,12 @@ const STYLES: { id: Style; name: string; about: string; icon: string }[] = [
     icon: `<path d="M3 12l5-6 6 2 4-5 3 3"/><circle cx="3" cy="12" r="1.3"/><circle cx="8" cy="6" r="1.3"/><circle cx="14" cy="8" r="1.6"/><circle cx="18" cy="3" r="1.3"/>`,
   },
   {
+    id: "garden",
+    name: "Garden",
+    about: "Vines and blossoms grow through the words",
+    icon: `<path d="M2 11c3-5 6 3 9-2s5-4 7-2 3 2 4 1"/><circle cx="7" cy="5" r="2.2"/><circle cx="17" cy="12" r="2"/><path d="M11 9l1-5"/>`,
+  },
+  {
     id: "messages",
     name: "Messages",
     about: "The song as a text conversation",
