@@ -155,8 +155,13 @@ fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), String
             }
         }
     }
-    // Click-through.
-    win.set_ignore_cursor_events(true).map_err(e)?;
+    // Click-through, unless you're arranging it (spawn_overlay_hover opens up the album card's controls).
+    win.set_ignore_cursor_events(
+        !app.state::<OverlayHit>()
+            .arranging
+            .load(std::sync::atomic::Ordering::Relaxed),
+    )
+    .map_err(e)?;
     win.show().map_err(e)?;
     // Full-screen lyrics cover Windows' taskbar on that screen, so bring our own (if wanted).
     if let Some(bar) = app.get_webview_window("taskbar") {
@@ -247,6 +252,57 @@ fn monitors_info(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
             primary: primary.as_ref().is_some_and(|p| p.position() == m.position()),
         })
         .collect())
+}
+
+/// The lyrics window is click-through, except over a part the page asks for (the album
+/// card's controls), or everywhere while you arrange it from the settings.
+#[derive(Default)]
+struct OverlayHit {
+    /// (x, y, w, h) in logical px within the window.
+    rect: Mutex<Option<(f64, f64, f64, f64)>>,
+    arranging: AtomicBool,
+}
+
+#[tauri::command]
+fn overlay_hit(hit: tauri::State<OverlayHit>, rect: Option<(f64, f64, f64, f64)>) {
+    *hit.rect.lock().unwrap() = rect;
+}
+
+#[tauri::command]
+fn overlay_arrange(app: AppHandle, hit: tauri::State<OverlayHit>, on: bool) -> Result<(), String> {
+    hit.arranging.store(on, std::sync::atomic::Ordering::Relaxed);
+    let win = app.get_webview_window("overlay").ok_or("no window")?;
+    win.set_resizable(on).map_err(|e| e.to_string())?;
+    win.set_ignore_cursor_events(!on).map_err(|e| e.to_string())
+}
+
+fn spawn_overlay_hover(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut ignoring = true;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            let hit = app.state::<OverlayHit>();
+            if hit.arranging.load(std::sync::atomic::Ordering::Relaxed) {
+                ignoring = false;
+                continue;
+            }
+            let Some(win) = app.get_webview_window("overlay") else {
+                continue;
+            };
+            let rect = *hit.rect.lock().unwrap();
+            let inside = match (rect, win.cursor_position(), win.inner_position(), win.scale_factor()) {
+                (Some((x, y, w, h)), Ok(c), Ok(p), Ok(s)) if win.is_visible().unwrap_or(false) => {
+                    let (cx, cy) = ((c.x - p.x as f64) / s, (c.y - p.y as f64) / s);
+                    cx >= x && cx <= x + w && cy >= y && cy <= y + h && !fullscreen::app_has_cursor()
+                }
+                _ => false,
+            };
+            if ignoring == inside {
+                ignoring = !inside;
+                let _ = win.set_ignore_cursor_events(ignoring);
+            }
+        }
+    });
 }
 
 #[tauri::command]
@@ -480,6 +536,8 @@ fn tray_image() -> tauri::image::Image<'static> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Managed here, not in setup: the lyrics window asks for these while it's still being built.
+        .manage(OverlayHit::default())
         .manage(taskbar::Taskbar::default())
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![
@@ -502,6 +560,8 @@ pub fn run() {
             taskbar_launch,
             taskbar_start,
             monitors_info,
+            overlay_hit,
+            overlay_arrange,
         ])
         .setup(|app| {
             // The frontend calls apply_layout with the saved settings once it has loaded.
@@ -517,6 +577,7 @@ pub fn run() {
             }
             spawn_notch_hover(app.handle().clone());
             taskbar::spawn_reveal(app.handle().clone());
+            spawn_overlay_hover(app.handle().clone());
             build_tray(app.handle())?;
             media::spawn_watcher(app.handle().clone(), artwork);
             notify::spawn(app.handle().clone());

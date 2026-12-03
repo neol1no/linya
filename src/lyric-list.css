@@ -1,0 +1,39 @@
+/* Scrolling lyrics with per-word fill (see lyric-list.ts). Size it with --ll-size. */
+.ll {
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 14%, #000 80%, transparent);
+}
+.ll-lines {
+  padding: 18% 0 60%;
+  will-change: transform;
+}
+.ll-ln {
+  font-size: var(--ll-size, 24px);
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  margin-bottom: 0.45em;
+  color: rgba(255, 255, 255, 0.4);
+  transform-origin: 0 50%;
+  transition:
+    color 0.4s ease,
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+.ll-ln.past {
+  color: rgba(255, 255, 255, 0.28);
+}
+.ll-ln.on {
+  transform: scale(1.03);
+}
+.ll-ln:not(.on):hover {
+  color: rgba(255, 255, 255, 0.8);
+}
+/* Each word of the sung line fills white from the left, behind a short soft edge. */
+.ll-ln.on span {
+  color: transparent;
+  background: linear-gradient(90deg, #fff calc(var(--p, 0%) - 8%), rgba(255, 255, 255, 0.4) calc(var(--p, 0%) + 8%));
+  background-size: 100% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+}

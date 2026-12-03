@@ -599,3 +599,301 @@ canvas.scene {
     opacity: 1;
   }
 }
+
+/* album: a player card on the lyrics background (render/album.ts) */
+
+.album-card {
+  position: absolute;
+  z-index: 2; /* above the background's grain and glow layers */
+  container-type: size;
+  border-radius: 22px;
+  overflow: hidden;
+  color: #fff;
+  background: #111;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-family: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+}
+[data-mode="overlay"] .album-card {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); /* the window edge would clip an outer shadow */
+}
+.ac-bg {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 45%, #000), #0b0b0e);
+}
+.ac-bg-art {
+  position: absolute;
+  inset: -30%;
+  width: 160%;
+  height: 160%;
+  object-fit: cover;
+  filter: blur(50px) saturate(1.6) brightness(0.5);
+  opacity: 0.9;
+}
+.ac-bg-art:not([src]) {
+  display: none;
+}
+.ac-inner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 0 20px;
+  padding: 20px;
+  /* Wide: the cover on the left, everything else beside it. */
+  grid-template-columns: min(40cqw, calc(100cqh - 40px)) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "art meta" "art lyrics" "art progress" "art controls";
+}
+@container (aspect-ratio < 0.85) {
+  .ac-inner {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "art" "meta" "lyrics" "progress" "controls";
+  }
+  .ac-art {
+    width: min(100%, 50cqh);
+    justify-self: center;
+    margin-bottom: 16px;
+  }
+}
+@container (height < 130px) {
+  .ac-inner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 1fr;
+    grid-template-areas: "art meta controls";
+    align-items: center;
+  }
+  .ac-lyrics,
+  .ac-progress {
+    display: none !important;
+  }
+  .ac-art {
+    width: calc(100cqh - 40px) !important;
+  }
+  .ac-controls button:not(.ac-play) {
+    display: none;
+  }
+}
+.no-lyrics .ac-lyrics {
+  visibility: hidden;
+}
+.ac-art {
+  grid-area: art;
+  width: 100%;
+  aspect-ratio: 1;
+  align-self: center;
+  border-radius: 14px;
+  object-fit: cover;
+  background: linear-gradient(135deg, var(--accent), #222);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.ac-meta {
+  grid-area: meta;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ac-title,
+.ac-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-title {
+  font-size: clamp(14px, 6cqmin, 26px);
+  font-weight: 700;
+}
+.ac-artist {
+  font-size: clamp(12px, 4.5cqmin, 18px);
+  color: rgba(255, 255, 255, 0.65);
+}
+.ac-lyrics {
+  grid-area: lyrics;
+  margin: 12px 0 8px;
+  --ll-size: clamp(14px, 7.5cqmin, 40px);
+}
+.ac-progress {
+  grid-area: progress;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.6);
+}
+.ac-track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+}
+.ac-track::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+.ac-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #fff;
+}
+.ac-controls {
+  grid-area: controls;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 8px;
+}
+.ac-controls button {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0.85;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+.ac-controls button:hover {
+  opacity: 1;
+}
+.ac-controls button:active {
+  transform: scale(0.94);
+}
+.ac-controls svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: #fff;
+}
+.ac-play {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff !important;
+  opacity: 1 !important;
+}
+.ac-play svg {
+  fill: #000;
+}
+.album-card .i-pause,
+.album-card.playing .i-play {
+  display: none;
+}
+.album-card.playing .i-pause {
+  display: block;
+}
+.ac-grip {
+  display: none;
+}
+
+/* arranging (Settings → Arrange): move and resize, then Done */
+
+#app.arranging .album-card {
+  cursor: move;
+  outline: 2px dashed rgba(255, 255, 255, 0.7);
+  outline-offset: 4px;
+}
+#app.arranging .album-card * {
+  pointer-events: none;
+}
+#app.arranging .ac-grip {
+  display: block;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 28px;
+  height: 28px;
+  cursor: nwse-resize;
+  pointer-events: auto !important;
+  background: linear-gradient(135deg, transparent 50%, rgba(255, 255, 255, 0.8) 50%);
+  border-bottom-right-radius: 22px;
+}
+.arrange {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  font-family: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+}
+/* Overlay mode: the whole window is the thing you move. */
+.arrange.window {
+  pointer-events: auto;
+  cursor: move;
+  background: rgba(10, 10, 12, 0.35);
+  outline: 2px dashed rgba(255, 255, 255, 0.75);
+  outline-offset: -6px;
+  border-radius: 12px;
+}
+.arrange-bar {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  background: rgba(20, 20, 22, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ededed;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: default;
+}
+.arrange-bar button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #ededed;
+  color: #0f0f10;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.arrange .corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  pointer-events: auto;
+}
+.arrange .corner[data-dir="NorthWest"] {
+  left: 0;
+  top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  cursor: nwse-resize;
+}
+.arrange .corner[data-dir="NorthEast"] {
+  right: 0;
+  top: 0;
+  border-left: 0;
+  border-bottom: 0;
+  cursor: nesw-resize;
+}
+.arrange .corner[data-dir="SouthWest"] {
+  left: 0;
+  bottom: 0;
+  border-right: 0;
+  border-top: 0;
+  cursor: nesw-resize;
+}
+.arrange .corner[data-dir="SouthEast"] {
+  right: 0;
+  bottom: 0;
+  border-left: 0;
+  border-top: 0;
+  cursor: nwse-resize;
+}

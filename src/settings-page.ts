@@ -74,6 +74,12 @@ const STYLES: { id: Style; name: string; about: string; icon: string }[] = [
     about: "The song as a text conversation",
     icon: `<rect x="2" y="2" width="12" height="5" rx="2.5"/><rect x="10" y="9" width="12" height="5" rx="2.5"/>`,
   },
+  {
+    id: "album",
+    name: "Album",
+    about: "Cover, controls and lyrics on a card you place",
+    icon: `<rect x="2" y="2" width="10" height="12" rx="2"/><path d="M15 4h7M15 8h5M15 12h7"/>`,
+  },
 ];
 
 // window: our own title bar
@@ -104,6 +110,8 @@ moveNavPill($("nav button.on"));
 
 // lyrics style
 let settings = loadSettings();
+/** Arranging the lyrics right now (Settings → Arrange); declared early, markStyle reads it. */
+let arranging = false;
 const preview = $<HTMLIFrameElement>("#style-preview");
 let previewing: Style | null = null;
 const showPreview = (id: Style) => {
@@ -141,6 +149,7 @@ const markStyle = () => {
   styleGrid
     .querySelectorAll<HTMLElement>(".tile")
     .forEach((t) => t.classList.toggle("sel", t.dataset.v === settings.style));
+  markArrange();
 };
 // Carousel: arrows page through the styles; the mouse wheel scrolls sideways.
 for (const b of document.querySelectorAll<HTMLButtonElement>(".car-btn"))
@@ -234,10 +243,35 @@ modeSeg.querySelectorAll<HTMLButtonElement>("button").forEach((b) => {
   b.onclick = () => {
     settings.mode = b.dataset.v as "stage" | "overlay";
     markMode();
+    markArrange();
     send("set-mode", settings.mode);
   };
 });
 markMode();
+// arrange (overlay window, or the album card on the full-screen stage)
+function markArrange() {
+  const overlay = (settings.mode ?? "overlay") === "overlay";
+  const can = overlay || settings.style === "album";
+  // Lives on the preview: shown when there's something to arrange (the overlay window, or the album card).
+  const btn = $("#arrange");
+  btn.hidden = !can;
+  btn.title = overlay
+    ? "Drag the lyrics anywhere on screen and resize them"
+    : "Move and resize the album card on your lyrics screen";
+  btn.classList.toggle("on", arranging);
+  btn.querySelector("span")!.textContent = arranging ? "Done" : "Arrange";
+}
+$("#arrange").onclick = () => {
+  arranging = !arranging;
+  send("arrange", arranging);
+  markArrange();
+};
+if (inApp)
+  listen("arrange-done", () => {
+    arranging = false;
+    markArrange();
+  });
+
 // monitors: a map like Windows' display settings
 type Screen = { x: number; y: number; w: number; h: number; primary: boolean };
 const screensEl = $("#screens");
@@ -409,6 +443,7 @@ window.addEventListener("storage", (e) => {
     settings = loadSettings();
     markStyle();
     markMode();
+    markArrange();
     markScreens();
   }
   if (e.key === "offsets") showOffset();

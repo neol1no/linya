@@ -3,11 +3,17 @@ import type { Lyrics } from "../lyrics/model";
 
 export type TrackInfo = { title: string; artist: string };
 
+/** Playback facts some renderers show (the album card's progress and play button). */
+export type Media = { durationMs: number; playing: boolean };
+
 export interface Renderer {
   setLyrics(lyrics: Lyrics | null): void;
   /** Shown while there are no lyrics (searching, not found, instrumental). */
   setTrack(track: TrackInfo | null): void;
   setPalette(p: Palette): void;
+  /** Optional: the cover (data URL) and playback facts, for renderers that show them. */
+  setArt?(url: string | null): void;
+  setMedia?(m: Media | null): void;
   /** Called every animation frame with the song position in ms. */
   frame(t: number): void;
   destroy(): void;

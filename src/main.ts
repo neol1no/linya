@@ -17,7 +17,8 @@ import { LensRenderer } from "./render/lens";
 import { MessagesRenderer } from "./render/messages";
 import { GardenRenderer } from "./render/garden";
 import { WallRenderer } from "./render/wall";
-import type { Renderer, TrackInfo } from "./render/types";
+import { AlbumRenderer } from "./render/album";
+import type { Media, Renderer, TrackInfo } from "./render/types";
 import type { Settings, Style } from "./settings";
 
 const root = document.getElementById("app")!;
@@ -38,6 +39,9 @@ let shareColours: ((p: Palette) => void) | null = null;
 /** In the app, keeps the current song (lyrics, art) where the settings previews can read it. */
 let shareSong: (() => void) | null = null;
 let artUrl: string | null = null;
+let media: Media | null = null;
+/** Settings → Arrange: the window takes the mouse so you can move and resize things. */
+let arranging = false;
 
 /** What the settings previews replay: see `startDemo`'s `live` mode. Same origin, so localStorage is shared. */
 type NowSong = { track: TrackInfo | null; lyrics: Lyrics | null; art: string | null };
@@ -53,6 +57,7 @@ const RENDERERS: Partial<Record<Style, new (root: HTMLElement) => Renderer>> = {
   constellation: ConstellationRenderer,
   messages: MessagesRenderer,
   garden: GardenRenderer,
+  album: AlbumRenderer,
 };
 
 function makeRenderer(style: Style): Renderer {
@@ -66,6 +71,13 @@ function setStyle(style: Style) {
   renderer.setPalette(palette);
   renderer.setLyrics(lyrics);
   renderer.setTrack(track);
+  renderer.setArt?.(artUrl);
+  renderer.setMedia?.(media);
+}
+
+function setMedia(m: Media | null) {
+  media = m;
+  renderer.setMedia?.(m);
 }
 
 function setPalette(p: Palette) {
@@ -102,6 +114,7 @@ async function showArtwork(url: string | null) {
   artUrl = url;
   shareSong?.();
   background.setArtwork(url);
+  renderer.setArt?.(url);
   setPalette(url ? await paletteFrom(url).catch(fallbackPalette) : fallbackPalette());
 }
 
@@ -109,7 +122,7 @@ async function showArtwork(url: string | null) {
 function run(clock: () => number | null) {
   const tick = () => {
     const t = clock();
-    root.classList.toggle("hidden", t === null && !statusEl.classList.contains("show"));
+    root.classList.toggle("hidden", t === null && !arranging && !statusEl.classList.contains("show"));
     if (t !== null) renderer.frame(t);
     requestAnimationFrame(tick);
   };
@@ -160,6 +173,53 @@ async function startApp() {
   listen("next-monitor", () => relayout({ ...settings, monitor: ((settings.monitor ?? 0) + 1) % monitors }));
   listen<number>("set-monitor", ({ payload }) => relayout({ ...settings, monitor: payload }));
 
+  // Settings → Arrange. Overlay: drag the window, resize from its corners. Stage: the album card moves instead.
+  const { getCurrentWindow, currentMonitor } = await import("@tauri-apps/api/window");
+  const win = getCurrentWindow();
+  let arrangeEl: HTMLElement | null = null;
+  const arrange = async (on: boolean) => {
+    if (on === arranging) return;
+    arranging = on;
+    await invoke("overlay_arrange", { on }).catch(console.error);
+    root.classList.toggle("arranging", on);
+    arrangeEl?.remove();
+    arrangeEl = null;
+    const overlay = settings.mode === "overlay";
+    if (on) {
+      const el = document.createElement("div");
+      el.className = `arrange${overlay ? " window" : ""}`;
+      el.innerHTML =
+        `<div class="arrange-bar"><span>${overlay ? "Drag to move, drag a corner to resize" : "Drag the card to move it, its corner to resize"}</span><button>Done</button></div>` +
+        (overlay
+          ? ["NorthWest", "NorthEast", "SouthWest", "SouthEast"]
+              .map((d) => `<i class="corner" data-dir="${d}"></i>`)
+              .join("")
+          : "");
+      el.querySelector("button")!.onclick = () => arrange(false);
+      el.addEventListener("pointerdown", (e) => {
+        const t = e.target as HTMLElement;
+        if (t.dataset.dir) win.startResizeDragging(t.dataset.dir as "SouthEast").catch(console.error);
+        else if (t === el) win.startDragging().catch(console.error);
+      });
+      document.body.append(el);
+      arrangeEl = el;
+    } else {
+      if (overlay) {
+        const [pos, size, mon] = await Promise.all([win.outerPosition(), win.outerSize(), currentMonitor()]);
+        if (mon) {
+          settings = {
+            ...settings,
+            monitor: settings.monitor,
+            rect: [pos.x - mon.position.x, pos.y - mon.position.y, size.width, size.height],
+          };
+          saveSettings(settings);
+        }
+      }
+      emit("arrange-done").catch(console.error);
+    }
+  };
+  listen<boolean>("arrange", ({ payload }) => arrange(payload));
+
   // Per-track timing offsets, nudged from the tray.
   const offsets: Record<string, number> = JSON.parse(localStorage.getItem("offsets") ?? "{}");
   listen<number>("offset", ({ payload: delta }) => {
@@ -199,6 +259,7 @@ async function startApp() {
 
   let pausedSince = 0;
   onMedia((s, changed) => {
+    setMedia(s ? { durationMs: s.durationMs, playing: s.playing } : null);
     const clock: NowClock | null = s
       ? { positionMs: positionMs() + (offsets[trackId(s)] ?? 0), at: Date.now(), playing: s.playing }
       : null;
@@ -239,6 +300,7 @@ async function startDemo(params: URLSearchParams) {
   showTrack({ title: "Paper Lanterns", artist: "Demo Artist" });
   await showArtwork(params.get("art") ?? DEMO.art);
   showLyrics(DEMO.lyrics);
+  setMedia({ durationMs: DEMO.duration, playing: true });
   const t0 = performance.now() - Number(params.get("t") ?? 0);
   const freeze = params.has("freeze");
   run(() => (freeze ? Number(params.get("t") ?? 0) : (performance.now() - t0) % DEMO.duration));
