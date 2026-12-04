@@ -56,6 +56,22 @@
         "visible": false
       },
       {
+        "label": "player",
+        "title": "Linya player",
+        "url": "player.html",
+        "width": 560,
+        "height": 260,
+        "minWidth": 260,
+        "minHeight": 96,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "visible": false
+      },
+      {
         "label": "taskbar",
         "title": "Linya taskbar",
         "url": "taskbar.html",

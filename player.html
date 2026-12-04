@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/player.css" />
+    <title>Linya player</title>
+    <script type="module" src="/src/player.ts" defer></script>
+  </head>
+  <body>
+    <!-- Drag it anywhere; resize from the edges or the grip. The layout follows its shape. -->
+    <div class="card" data-tauri-drag-region>
+      <div class="bg" data-tauri-drag-region><img class="bg-art" alt="" data-tauri-drag-region /></div>
+      <div class="inner" data-tauri-drag-region>
+        <img class="art" alt="" data-tauri-drag-region />
+        <div class="meta" data-tauri-drag-region>
+          <b class="title" data-tauri-drag-region></b>
+          <span class="artist" data-tauri-drag-region></span>
+        </div>
+        <div class="lyrics"></div>
+        <div class="progress">
+          <span class="elapsed">0:00</span>
+          <div class="track"><div class="fill"></div></div>
+          <span class="left">0:00</span>
+        </div>
+        <div class="controls">
+          <button data-act="prev" aria-label="Previous">
+            <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>
+          </button>
+          <button data-act="toggle" class="play" aria-label="Play or pause">
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+          </button>
+          <button data-act="next" aria-label="Next">
+            <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
+          </button>
+        </div>
+      </div>
+      <button class="lock" aria-label="Lock in place" title="Lock in place">
+        <svg class="i-unlocked" viewBox="0 0 24 24">
+          <rect x="5" y="11" width="14" height="10" rx="2" />
+          <path d="M8 11V7a4 4 0 0 1 7.5-2" />
+        </svg>
+        <svg class="i-locked" viewBox="0 0 24 24">
+          <rect x="5" y="11" width="14" height="10" rx="2" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+      </button>
+      <button class="grip" aria-label="Resize">
+        <svg viewBox="0 0 12 12"><path d="M11 4L4 11M11 8l-3 3" /></svg>
+      </button>
+    </div>
+  </body>
+</html>

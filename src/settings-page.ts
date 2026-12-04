@@ -383,6 +383,14 @@ taskbarOn.onchange = async () => {
   send("taskbar-enabled");
 };
 
+// mini player
+const playerOn = $<HTMLInputElement>("#player-on");
+playerOn.checked = localStorage.getItem("player") === "on";
+playerOn.onchange = () => {
+  localStorage.setItem("player", playerOn.checked ? "on" : "off");
+  send("player-enabled", playerOn.checked);
+};
+
 // notch
 const notchOn = $<HTMLInputElement>("#notch-on");
 notchOn.checked = localStorage.getItem("notch") !== "off";

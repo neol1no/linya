@@ -1,0 +1,298 @@
+:root {
+  --accent: hsl(330 85% 62%);
+  font-family: "Inter Variable", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+svg {
+  display: block;
+}
+img {
+  -webkit-user-drag: none;
+}
+
+/* The card fills the window; its shape picks the layout. No outer shadow: the window edge would clip it into a box. */
+.card {
+  position: fixed;
+  inset: 0;
+  container-type: size;
+  border-radius: 22px;
+  overflow: hidden;
+  color: #fff;
+  background: #111;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+/* Container queries style what's inside the container, so the layout lives on this inner box. */
+.inner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 0 14px;
+  padding: 16px;
+  /* Wide: the cover on the left, everything else beside it. */
+  grid-template-columns: min(40cqw, calc(100cqh - 32px)) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "art meta"
+    "art lyrics"
+    "art progress"
+    "art controls";
+}
+/* Tall: the cover on top, lyrics underneath. */
+@container (aspect-ratio < 0.85) {
+  .inner {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "art" "meta" "lyrics" "progress" "controls";
+  }
+  .art {
+    width: min(100%, 52cqh);
+    justify-self: center;
+    margin-bottom: 14px;
+  }
+}
+/* A thin strip: cover, title and play only. */
+@container (height < 130px) {
+  .inner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 1fr;
+    grid-template-areas: "art meta controls";
+    align-items: center;
+  }
+  .lyrics,
+  .progress {
+    display: none !important; /* beats the base rules further down */
+  }
+  .art {
+    width: calc(100cqh - 32px) !important;
+  }
+  .controls button:not(.play) {
+    display: none;
+  }
+}
+/* Without lyrics, the title takes the lyrics' room. */
+.no-lyrics .lyrics {
+  visibility: hidden;
+}
+
+/* The cover, blurred and darkened, as the card's backdrop. */
+.bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 45%, #000), #0b0b0e);
+  transition: background 0.8s ease;
+}
+.bg-art {
+  position: absolute;
+  inset: -30%;
+  width: 160%;
+  height: 160%;
+  object-fit: cover;
+  filter: blur(50px) saturate(1.6) brightness(0.5);
+  opacity: 0.9;
+}
+.bg-art:not([src]) {
+  display: none;
+}
+.inner,
+.grip {
+  z-index: 1;
+}
+
+.art {
+  grid-area: art;
+  width: 100%;
+  aspect-ratio: 1;
+  align-self: center;
+  border-radius: 14px;
+  object-fit: cover;
+  background: linear-gradient(135deg, var(--accent), #222);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.art:not([src]) {
+  opacity: 0.6;
+}
+.meta {
+  grid-area: meta;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 2px;
+}
+.title,
+.artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.title {
+  font-size: clamp(14px, 6cqmin, 22px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.artist {
+  font-size: clamp(12px, 4.5cqmin, 16px);
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* Lyrics: the shared list (lyric-list.css), sized to the card. */
+.lyrics {
+  grid-area: lyrics;
+  margin: 10px 0 6px;
+  --ll-size: clamp(14px, 7cqmin, 28px);
+}
+
+.progress {
+  grid-area: progress;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.6);
+}
+.track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+}
+.track::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+.fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #fff;
+}
+.controls {
+  grid-area: controls;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin-top: 8px;
+}
+.controls svg {
+  width: 20px;
+  height: 20px;
+  fill: #fff;
+}
+.controls button {
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+  opacity: 0.85;
+}
+.controls button:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}
+.controls button:active {
+  transform: scale(0.9);
+}
+.play {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 1 !important;
+}
+.play svg {
+  fill: #000;
+}
+.i-pause,
+.playing .i-play {
+  display: none;
+}
+.playing .i-pause {
+  display: block;
+}
+
+/* Resize grip, bottom-right; shows on hover. */
+.grip {
+  position: absolute !important;
+  right: 6px;
+  bottom: 6px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.card:hover .grip {
+  opacity: 0.6;
+}
+/* Lock: pins the player where it is (no dragging, no resizing). */
+.lock {
+  position: absolute !important;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition:
+    opacity 0.2s ease,
+    background-color 0.2s ease;
+}
+.card:hover .lock {
+  opacity: 0.85;
+}
+.lock:hover {
+  background: rgba(0, 0, 0, 0.55);
+}
+.lock svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lock .i-locked,
+.locked .lock .i-unlocked,
+.locked .grip {
+  display: none;
+}
+.locked .lock .i-locked {
+  display: block;
+}
+.grip svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
