@@ -10,6 +10,7 @@ import {
   NOTCH_OPEN_H,
   NOTCH_TABS,
   loadNotch,
+  type HomeModule,
   type NotchCfg,
   type NotchTab as Tab,
 } from "./notch-config";
@@ -158,7 +159,7 @@ el.addEventListener(
 );
 let dragX: number | null = null;
 el.addEventListener("pointerdown", (e) => {
-  if (open && !(e.target as Element).closest("button, .track")) dragX = e.clientX;
+  if (open && !(e.target as Element).closest("button, .track, input")) dragX = e.clientX;
 });
 window.addEventListener("pointerup", (e) => {
   if (dragX !== null && Math.abs(e.clientX - dragX) > 50) step(e.clientX < dragX ? 1 : -1);
@@ -284,14 +285,23 @@ let readStats: () => Promise<Stats | undefined> = async () =>
   inApp ? invoke<Stats>("system_stats").catch((e) => (console.error(e), undefined)) : undefined;
 /** Sampled once a second, but only while the System page is in front. */
 async function sample() {
-  if (!open || tab !== "system") return;
+  const onSystem = tab === "system";
+  const onHome = tab === "home" && mods.has("system");
+  if (!open || !(onSystem || onHome)) return;
   const s = await readStats();
   if (!s) return;
   cpuHistory.push(s.cpu);
   if (cpuHistory.length > HISTORY) cpuHistory.shift();
+  if (onHome) {
+    $(".sm-cpu").textContent = `${Math.round(s.cpu * 100)}%`;
+    $(".sm-mem").textContent = `${Math.round(s.memory * 100)}%`;
+    $<HTMLElement>(".sm-cpu-bar").style.width = `${s.cpu * 100}%`;
+    $<HTMLElement>(".sm-mem-bar").style.width = `${s.memory * 100}%`;
+  }
+  if (!onSystem) return;
   $(".cpu .stat-val").textContent = `${Math.round(s.cpu * 100)}%`;
   $(".mem .stat-val").textContent = `${Math.round(s.memory * 100)}%`;
-  $<HTMLElement>(".meter div").style.width = `${s.memory * 100}%`;
+  $<HTMLElement>(".mem .meter div").style.width = `${s.memory * 100}%`;
   $(".mem .stat-sub").textContent = `${s.memoryUsedGb.toFixed(1)} of ${s.memoryTotalGb.toFixed(0)} GB in use`;
   const pts = cpuHistory.map((v, i) => [(i + HISTORY - cpuHistory.length) * (100 / (HISTORY - 1)), 38 - v * 34]);
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
@@ -302,10 +312,97 @@ function refreshSystem() {
   void sample();
 }
 let sampler = 0;
+let homePoll = 0;
 const syncSampler = () => {
   clearInterval(sampler);
-  sampler = open && tab === "system" ? window.setInterval(sample, 1000) : 0;
+  sampler = open && (tab === "system" || (tab === "home" && mods.has("system"))) ? window.setInterval(sample, 1000) : 0;
+  clearInterval(homePoll);
+  homePoll = open && tab === "home" ? window.setInterval(pollHome, 2000) : 0;
+  if (homePoll) void pollHome();
 };
+
+// Home modules: the three slots hold whichever cards you chose (Settings → Notch & dock).
+let mods = new Set<HomeModule>();
+function layoutHome() {
+  const seen = new Set<HomeModule>();
+  const list = [cfg.homeA, cfg.homeB, cfg.homeC].filter((m) => m !== "none" && !seen.has(m) && !!seen.add(m));
+  mods = seen;
+  const page = $('.page[data-page="home"]');
+  $$(".card[data-mod]").forEach((c) => $("#mods").append(c));
+  list.forEach((m) => page.append($(`.card[data-mod="${m}"]`)));
+  page.style.gridTemplateColumns = ["1fr", "1.65fr 1fr", "1.65fr 1fr 120px"][Math.max(1, list.length) - 1];
+}
+const DEMO_BATTERY = { percent: 76, charging: false };
+async function pollHome() {
+  if (!open || tab !== "home") return;
+  if (mods.has("battery")) {
+    const b = inApp
+      ? await invoke<{ percent: number; charging: boolean } | null>("battery").catch(() => null)
+      : DEMO_BATTERY;
+    $(".bt-val").textContent = b ? `${b.percent}%` : "AC";
+    $<HTMLElement>(".bt-bar").style.width = `${b ? b.percent : 100}%`;
+    $(".bt-sub").textContent = b ? (b.charging ? "Charging" : "On battery") : "Plugged in, no battery";
+  }
+  if (mods.has("volume") && performance.now() - volTouched > 1500) {
+    const v = inApp
+      ? await invoke<{ level: number; muted: boolean } | null>("volume_get").catch(() => null)
+      : { level: 0.42, muted: false };
+    if (v) paintVolume(v.level, v.muted);
+  }
+}
+let volTouched = 0;
+function paintVolume(level: number, muted: boolean) {
+  const pct = Math.round(level * 100);
+  $(".vol-val").textContent = `${pct}%`;
+  const range = $<HTMLInputElement>(".vol-range");
+  range.value = String(pct);
+  range.style.setProperty("--fill", `${pct}%`);
+  $(".volume").classList.toggle("muted", muted);
+}
+$<HTMLInputElement>(".vol-range").oninput = (e) => {
+  volTouched = performance.now();
+  const level = Number((e.target as HTMLInputElement).value) / 100;
+  paintVolume(level, false);
+  if (inApp) invoke("volume_set", { level, muted: false }).catch(console.error);
+};
+$(".vol-mute").onclick = () => {
+  volTouched = performance.now();
+  const muted = !$(".volume").classList.contains("muted");
+  $(".volume").classList.toggle("muted", muted);
+  if (inApp) invoke("volume_set", { muted }).catch(console.error);
+};
+
+function drawClocks() {
+  const now = new Date();
+  if (mods.has("digital")) {
+    $(".dg-time").textContent = timeFmt().format(now);
+    $(".dg-day").textContent = now.toLocaleDateString([], { weekday: "long" });
+    $(".dg-date").textContent = now.toLocaleDateString([], { day: "numeric", month: "long" });
+  }
+  if (mods.has("date")) {
+    $(".dm-weekday").textContent = now.toLocaleDateString([], { weekday: "long" });
+    $(".dm-num").textContent = String(now.getDate());
+    $(".dm-month").textContent = now.toLocaleDateString([], { month: "long" });
+  }
+}
+
+/** What the closed pill says between the cover and the level meter. */
+function drawPillText() {
+  const t = cfg.pillText;
+  let text = "";
+  if (t === "title" || (t === "focus" && !focusEnd)) text = state?.title ?? "";
+  else if (t === "artist") text = state?.artist ?? "";
+  else if (t === "clock") text = timeFmt().format(new Date());
+  // Time, and every few seconds the date.
+  else if (t === "clockdate")
+    text =
+      Math.floor(Date.now() / 4000) % 2
+        ? new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })
+        : timeFmt().format(new Date());
+  else if (t === "focus") text = `● ${fmt(Math.max(0, focusEnd - Date.now()))}`;
+  $(".pill-text").textContent = text;
+  el.classList.toggle("has-pill-text", !!text);
+}
 
 $(".gear").addEventListener("click", () => {
   if (inApp) invoke("open_settings").catch(console.error);
@@ -354,6 +451,7 @@ function showTrack(s: MediaState | null, getArt: (isCurrent: () => boolean) => P
     arts.forEach((a) => (a.src = url));
     artUrl = url;
     recolour();
+    if (inApp && cfg.trackToast && !open) showToast({ app: "Now playing", icon: url, title: s.title, body: s.artist });
   });
 }
 
@@ -373,6 +471,7 @@ const knob = $(".knob");
 let frame = 0;
 let slow = 0;
 let lastCalendar = 0;
+let lastClock = 0;
 /** Open: every frame. Closed: only the hairline of progress, a few times a second. */
 function wake() {
   cancelAnimationFrame(frame);
@@ -392,15 +491,22 @@ function tick() {
   }
   if (open) {
     if (tab === "home") {
-      drawHands();
-      focusTick();
+      if (mods.has("analog")) drawHands();
+      if (mods.has("focus")) focusTick();
+      if (performance.now() - lastClock > 1000) {
+        lastClock = performance.now();
+        drawClocks();
+      }
     }
     if (tab === "calendar" && performance.now() - lastCalendar > 1000) {
       lastCalendar = performance.now();
       drawCalendar();
     }
     frame = requestAnimationFrame(tick);
-  } else slow = window.setTimeout(wake, state?.playing && cfg.pillProgress ? 250 : 1000);
+  } else {
+    drawPillText();
+    slow = window.setTimeout(wake, state?.playing && cfg.pillProgress ? 250 : 1000);
+  }
 }
 wake();
 
@@ -429,6 +535,15 @@ function addFiles(paths: string[]) {
   shelf = [...fresh.map((path) => ({ path, name: path.split(/[\\/]/).pop() || path })), ...shelf].slice(0, SHELF_MAX);
   saveShelf();
 }
+/** A coloured file badge for the browser preview. */
+function demoIcon(name: string) {
+  const ext = (name.split(".")[1] ?? "").slice(0, 4).toUpperCase();
+  const colour = ext ? ["#e5484d", "#3e8bff", "#2bb673", "#f5a524"][ext.length % 4] : "#f5c542";
+  const body = ext
+    ? `<path d="M7 3h13l7 7v19H7z" fill="${colour}"/><path d="M20 3v7h7z" fill="#fff" opacity=".45"/><text x="17" y="24" font-size="8" font-family="Arial" font-weight="700" fill="#fff" text-anchor="middle">${ext}</text>`
+    : `<path d="M3 9a2 2 0 0 1 2-2h8l3 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="${colour}"/>`;
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${body}</svg>`)}`;
+}
 function renderShelf() {
   $(".shelf").classList.toggle("empty", !shelf.length);
   $(".shelf-count").textContent = shelf.length ? `${shelf.length} on the shelf` : "Drop files here";
@@ -441,6 +556,7 @@ function renderShelf() {
       item.innerHTML = `<img alt="" /><span></span><button class="find" aria-label="Show in folder">${FIND_ICON}</button><button class="x" aria-label="Remove">${X_ICON}</button>`;
       item.querySelector("span")!.textContent = f.name;
       const img = item.querySelector("img")!;
+      if (!inApp) img.src = demoIcon(f.name); // the browser preview has no shell icons
       const known = fileIcons.get(f.path);
       if (known) img.src = known;
       else if (known === undefined && inApp)
@@ -490,6 +606,11 @@ function applyCfg() {
   el.classList.toggle("no-art", !cfg.pillArt);
   el.classList.toggle("no-pill-eq", !cfg.pillEq);
   el.classList.toggle("no-progress", !cfg.pillProgress);
+  for (const l of ["solid", "glass", "tinted", "graphite"]) el.classList.toggle(`look-${l}`, cfg.look === l);
+  if (inApp) invoke("notch_game_key", { key: cfg.gameKey }).catch(console.error);
+  layoutHome();
+  drawClocks();
+  drawPillText();
   $$<HTMLButtonElement>(".tabs button").forEach((b) => (b.hidden = !cfg.tabs[b.dataset.tab as Tab]));
   $(".hand.s").style.display = cfg.secondsHand ? "" : "none";
   FOCUS_MS = cfg.focusMinutes * 60_000;

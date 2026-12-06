@@ -10,7 +10,35 @@ export const NOTCH_TABS: { id: NotchTab; name: string }[] = [
   { id: "files", name: "Files" },
 ];
 
+/** Cards that can sit on the Home tab. */
+export type HomeModule = "none" | "now" | "focus" | "analog" | "digital" | "date" | "system" | "battery" | "volume";
+export const MODULE_NAMES: Record<HomeModule, string> = {
+  none: "Empty",
+  now: "Now playing",
+  focus: "Focus timer",
+  analog: "Analogue clock",
+  digital: "Digital clock",
+  date: "Date",
+  system: "CPU & memory",
+  battery: "Battery",
+  volume: "Volume",
+};
+/** What the closed pill says between the cover and the level meter. */
+export type PillText = "none" | "title" | "artist" | "clock" | "clockdate" | "focus";
+export type NotchLook = "solid" | "glass" | "tinted" | "graphite";
+/** Key that, held, lets you use the notch over a full-screen game. */
+export type GameKey = "off" | "alt" | "ctrl" | "shift";
+
 export type NotchCfg = {
+  /** The three Home slots, wide to narrow. */
+  homeA: HomeModule;
+  homeB: HomeModule;
+  homeC: HomeModule;
+  pillText: PillText;
+  look: NotchLook;
+  gameKey: GameKey;
+  /** A brief "now playing" notice when the song changes. */
+  trackToast: boolean;
   /** Which tabs the dock shows. */
   tabs: Record<NotchTab, boolean>;
   startTab: "last" | NotchTab;
@@ -47,6 +75,13 @@ export type NotchCfg = {
 };
 
 export const NOTCH_DEFAULTS: NotchCfg = {
+  homeA: "now",
+  homeB: "focus",
+  homeC: "analog",
+  pillText: "none",
+  look: "solid",
+  gameKey: "ctrl",
+  trackToast: false,
   tabs: { home: true, music: true, calendar: true, system: true, files: true },
   startTab: "last",
   trigger: "hover",

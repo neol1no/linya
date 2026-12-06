@@ -12,6 +12,7 @@
       <div class="pill">
         <img class="pill-art art-src" alt="" />
         <div class="eq"><i></i><i></i><i></i><i></i></div>
+        <span class="pill-text"></span>
         <div class="mini"><div class="mini-fill fill-src"></div></div>
       </div>
 
@@ -68,42 +69,8 @@
       </div>
 
       <!-- Home -->
-      <div class="page" data-page="home">
-        <div class="card now">
-          <img class="now-art art-src" alt="" />
-          <div class="now-text">
-            <small class="label">Now playing</small>
-            <b class="title-src"></b>
-            <span class="artist-src"></span>
-            <div class="thin"><div class="fill-src"></div></div>
-          </div>
-          <button class="round play-btn" data-act="toggle" aria-label="Play or pause">
-            <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
-            <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
-          </button>
-        </div>
-        <div class="card focus">
-          <small class="label focus-state">Focus</small>
-          <div class="focus-time">25:00</div>
-          <div class="focus-bar"><div></div></div>
-          <div class="focus-btns">
-            <button class="round small" id="focus-go" aria-label="Start or pause focus">
-              <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
-              <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
-            </button>
-            <button class="ghost-btn" id="focus-reset">Reset</button>
-          </div>
-        </div>
-        <div class="card dial">
-          <svg viewBox="0 0 100 100" class="analog">
-            <g class="ticks"></g>
-            <line class="hand h" x1="50" y1="50" x2="50" y2="28" />
-            <line class="hand m" x1="50" y1="50" x2="50" y2="17" />
-            <line class="hand s" x1="50" y1="58" x2="50" y2="13" />
-            <circle cx="50" cy="50" r="2.6" class="pin" />
-          </svg>
-        </div>
-      </div>
+      <!-- Home: its cards are modules, placed here by notch.ts from the settings. -->
+      <div class="page" data-page="home"></div>
 
       <!-- Music -->
       <div class="page" data-page="music">
@@ -185,6 +152,75 @@
           </div>
           <div class="shelf-list"></div>
           <div class="drop-hint">Drop files or folders here</div>
+        </div>
+      </div>
+
+      <div id="mods" hidden>
+        <div class="card now" data-mod="now">
+          <img class="now-art art-src" alt="" />
+          <div class="now-text">
+            <small class="label">Now playing</small>
+            <b class="title-src"></b>
+            <span class="artist-src"></span>
+            <div class="thin"><div class="fill-src"></div></div>
+          </div>
+          <button class="round play-btn" data-act="toggle" aria-label="Play or pause">
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+          </button>
+        </div>
+        <div class="card focus" data-mod="focus">
+          <small class="label focus-state">Focus</small>
+          <div class="focus-time">25:00</div>
+          <div class="focus-bar"><div></div></div>
+          <div class="focus-btns">
+            <button class="round small" id="focus-go" aria-label="Start or pause focus">
+              <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+              <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+            </button>
+            <button class="ghost-btn" id="focus-reset">Reset</button>
+          </div>
+        </div>
+        <div class="card dial" data-mod="analog">
+          <svg viewBox="0 0 100 100" class="analog">
+            <g class="ticks"></g>
+            <line class="hand h" x1="50" y1="50" x2="50" y2="28" />
+            <line class="hand m" x1="50" y1="50" x2="50" y2="17" />
+            <line class="hand s" x1="50" y1="58" x2="50" y2="13" />
+            <circle cx="50" cy="50" r="2.6" class="pin" />
+          </svg>
+        </div>
+        <div class="card digital" data-mod="digital">
+          <small class="label dg-day"></small>
+          <div class="dg-time"></div>
+          <span class="dg-date"></span>
+        </div>
+        <div class="card dategrid" data-mod="date">
+          <small class="label dm-weekday"></small>
+          <div class="dm-num"></div>
+          <span class="dm-month"></span>
+        </div>
+        <div class="card sysmini" data-mod="system">
+          <div class="sm-row"><small class="label">CPU</small><b class="sm-cpu">–</b></div>
+          <div class="meter"><div class="sm-cpu-bar"></div></div>
+          <div class="sm-row"><small class="label">Memory</small><b class="sm-mem">–</b></div>
+          <div class="meter"><div class="sm-mem-bar"></div></div>
+        </div>
+        <div class="card battery" data-mod="battery">
+          <small class="label">Battery</small>
+          <div class="bt-val">–</div>
+          <div class="meter"><div class="bt-bar"></div></div>
+          <small class="bt-sub"></small>
+        </div>
+        <div class="card volume" data-mod="volume">
+          <div class="vol-top">
+            <small class="label">Volume</small>
+            <button class="vol-mute" aria-label="Mute">
+              <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6" /></svg>
+            </button>
+          </div>
+          <div class="vol-val">–</div>
+          <input type="range" class="vol-range" min="0" max="100" step="1" aria-label="Volume" />
         </div>
       </div>
     </div>

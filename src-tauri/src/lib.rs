@@ -1,5 +1,6 @@
 mod audio;
 mod fullscreen;
+mod hardware;
 mod icons;
 mod media;
 mod notify;
@@ -169,9 +170,12 @@ async fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), 
         let bar = spawn_window(&app, "taskbar").map_err(e)?;
         // Placed here, hidden; taskbar::spawn_reveal shows it when the cursor reaches the bottom edge.
         let h = (48.0 * mon.scale_factor()) as u32;
+        // Taller than the bar itself: the hover previews rise into the extra room.
+        let tall = h + (taskbar::PREVIEW_H * mon.scale_factor()) as u32;
         let (x, y) = (mon.position().x, mon.position().y + mon.size().height as i32 - h as i32);
-        bar.set_size(PhysicalSize::new(mon.size().width, h)).map_err(e)?;
-        bar.set_position(PhysicalPosition::new(x, y)).map_err(e)?;
+        bar.set_size(PhysicalSize::new(mon.size().width, tall)).map_err(e)?;
+        bar.set_position(PhysicalPosition::new(x, y + h as i32 - tall as i32))
+            .map_err(e)?;
         bar.set_always_on_top(true).map_err(e)?;
         *tb.area.lock().unwrap() = Some((x, y, mon.size().width as i32, h as i32));
     } else {
@@ -246,6 +250,32 @@ fn open_path(path: String) -> Result<(), String> {
         return Err("it's gone".into());
     }
     taskbar::shell_open("open", &path, None);
+    Ok(())
+}
+
+#[tauri::command]
+fn battery() -> Option<hardware::Battery> {
+    hardware::battery()
+}
+
+// async: Core Audio wants a COM thread of its own, not the main one.
+#[tauri::command]
+async fn volume_get() -> Option<hardware::Volume> {
+    hardware::volume()
+}
+
+#[tauri::command]
+async fn volume_set(level: Option<f32>, muted: Option<bool>) -> Result<(), String> {
+    hardware::set_volume(level, muted)
+}
+
+/// Opens a release page in the browser. Only this project's GitHub pages: the URL comes from a web response.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/neol1no/linya/") {
+        return Err("not a Linya page".into());
+    }
+    taskbar::shell_open("open", &url, None);
     Ok(())
 }
 
@@ -403,6 +433,47 @@ fn taskbar_launch(tb: tauri::State<taskbar::Taskbar>, lnk: String) {
 }
 
 #[tauri::command]
+fn taskbar_close(hwnd: isize) {
+    taskbar::close(hwnd);
+}
+
+/// Live thumbnails for the hover preview. `items` sit at client px in the bar's window; `area` is the whole
+/// preview as (x, y, w, h) in the same px, or None to clear it all.
+#[tauri::command]
+fn taskbar_preview(
+    app: AppHandle,
+    tb: tauri::State<taskbar::Taskbar>,
+    items: Vec<taskbar::Thumb>,
+    area: Option<(f64, f64, f64, f64)>,
+) -> Result<(), String> {
+    let win = app.get_webview_window("taskbar").ok_or("no taskbar")?;
+    let s = win.scale_factor().map_err(|e| e.to_string())?;
+    let origin = win.inner_position().map_err(|e| e.to_string())?;
+    let px = |v: i32| (v as f64 * s) as i32;
+    let items: Vec<_> = items
+        .into_iter()
+        .map(|t| taskbar::Thumb {
+            x: px(t.x),
+            y: px(t.y),
+            w: px(t.w),
+            h: px(t.h),
+            ..t
+        })
+        .collect();
+    let hwnd = win.hwnd().map_err(|e| e.to_string())?;
+    taskbar::set_thumbs(&tb, windows::Win32::Foundation::HWND(hwnd.0 as _), &items);
+    *tb.preview.lock().unwrap() = area.map(|(x, y, w, h)| {
+        (
+            origin.x + (x * s) as i32,
+            origin.y + (y * s) as i32,
+            (w * s) as i32,
+            (h * s) as i32,
+        )
+    });
+    Ok(())
+}
+
+#[tauri::command]
 fn taskbar_start() {
     taskbar::start_menu();
 }
@@ -410,6 +481,12 @@ fn taskbar_start() {
 #[tauri::command]
 fn system_stats(prev: tauri::State<system::CpuTimes>) -> Result<system::Stats, String> {
     system::read(&prev).map_err(|e| e.to_string())
+}
+
+/// Which key, held, lets the notch work while a full-screen app has the cursor: "off", "alt", "ctrl" or "shift".
+#[tauri::command]
+fn notch_game_key(key: String) {
+    fullscreen::set_override_key(&key);
 }
 
 #[tauri::command]
@@ -421,6 +498,7 @@ fn notch_hit(hit: tauri::State<NotchHit>, width: f64, height: f64) {
 fn spawn_notch_hover(app: AppHandle) {
     std::thread::spawn(move || {
         let mut ignoring = None;
+        let mut latched = false;
         loop {
             let Some(win) = app.get_webview_window("notch") else {
                 std::thread::sleep(std::time::Duration::from_millis(500));
@@ -443,10 +521,10 @@ fn spawn_notch_hover(app: AppHandle) {
             let (bw, bh) = *app.state::<NotchHit>().0.lock().unwrap();
             let cx = p.x as f64 + sz.width as f64 / 2.0;
             // A game in front owns the cursor: a stray flick over the notch mustn't grab the click.
-            let inside = (c.x - cx).abs() <= bw * scale / 2.0
-                && c.y >= p.y as f64
-                && c.y <= p.y as f64 + bh * scale
-                && !fullscreen::app_has_cursor();
+            // Holding the chosen key lifts that, and the notch then stays usable until the cursor leaves it.
+            let over = (c.x - cx).abs() <= bw * scale / 2.0 && c.y >= p.y as f64 && c.y <= p.y as f64 + bh * scale;
+            let inside = over && (latched || !fullscreen::app_has_cursor());
+            latched = inside;
             if ignoring != Some(!inside) {
                 ignoring = Some(!inside);
                 let _ = win.set_ignore_cursor_events(!inside);
@@ -631,9 +709,14 @@ pub fn run() {
             file_icon,
             open_path,
             reveal_path,
+            open_url,
+            battery,
+            volume_get,
+            volume_set,
             media_control,
             notch_place,
             notch_hit,
+            notch_game_key,
             system_stats,
             glow_place,
             open_settings,
@@ -643,6 +726,8 @@ pub fn run() {
             taskbar_activate,
             taskbar_launch,
             taskbar_start,
+            taskbar_close,
+            taskbar_preview,
             monitors_info,
             overlay_hit,
             overlay_arrange,
