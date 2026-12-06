@@ -4,6 +4,7 @@ import "@fontsource/instrument-serif/400.css";
 import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono";
 
+import { checkQuietly } from "./updates";
 import { loadGlow, type GlowSettings } from "./glow-settings";
 import { artworkFor, fallbackPalette, paletteFrom, type Palette } from "./artwork";
 import type { Lyrics } from "./lyrics/model";
@@ -173,6 +174,19 @@ async function startApp() {
     glowOn = payload.enabled;
     invoke("glow_place", { visible: glowOn }).catch(console.error);
   });
+  // Update check: once a day, a notice on the notch and a banner in the settings. Nothing is installed.
+  const checkUpdates = async () => {
+    const u = await checkQuietly();
+    if (u)
+      emit("toast", {
+        app: "Linya",
+        icon: null,
+        title: "Update available",
+        body: `Linya ${u.version} is out. Open the settings to get it.`,
+      }).catch(console.error);
+  };
+  setTimeout(checkUpdates, 15_000);
+  setInterval(checkUpdates, 6 * 3600 * 1000);
   // The settings page flips the stand-in taskbar; placing it again shows or hides it.
   listen("taskbar-enabled", () => relayout(settings));
   // Fixed colours switched on or off, or changed: work the colours out again (this re-shares them).

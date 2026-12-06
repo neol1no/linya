@@ -20,6 +20,7 @@
       "identifier": "http:default",
       "allow": [
         { "url": "https://lrclib.net/*" },
+        { "url": "https://api.github.com/repos/neol1no/linya/*" },
         { "url": "https://interface.music.163.com/*" },
         { "url": "https://lyrics.kugou.com/*" },
         { "url": "https://c.y.qq.com/*" },
