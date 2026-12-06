@@ -3,7 +3,7 @@
   "description": "Synced lyrics on your Windows desktop for whatever is playing.",
   "license": "GPL-3.0-or-later",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

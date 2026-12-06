@@ -3,7 +3,7 @@ import { http } from "./util";
 import type { Found, Provider, Query } from "../model";
 
 const API = "https://lrclib.net/api";
-const HEADERS = { "User-Agent": "Linya/0.1.0" };
+const HEADERS = { "User-Agent": "Linya/1.0.0" };
 
 type Rec = {
   trackName: string;
