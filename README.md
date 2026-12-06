@@ -2,23 +2,26 @@
 
 Synced lyrics on your Windows desktop for whatever is playing. Spotify, a browser tab, foobar2000: if it shows up in the Windows media controls, Linya can follow it.
 
-![Poster style](docs/poster.jpg)
+![All eleven styles](docs/showcase.gif)
+
+<sub>Every style, playing “Auld Lang Syne” (public domain).</sub>
 
 ## Features
 
 - Word by word highlighting when the source has it, estimated from line timing when it doesn't
 - 11 lyric styles: poster, timeline, strip, drift wall, lens, code, branches, constellation, messages, garden and album
 - Runs as a click-through overlay, or full screen on a second monitor (with a stand-in taskbar)
-- Colours picked from the album art
-- Notch player at the top of the screen with media controls, notifications, calendar and system stats
+- Colours picked from the album art, or your own. The lyrics, the notch and the mini player each keep their own choice
+- Notch & dock at the top of a screen: media controls, notifications, calendar, system stats and a file shelf you drop files onto. Tabs, size, shape, colours and open behaviour are all adjustable
 - Edge light that reacts to the audio
-- Floating mini player
+- Floating mini player with its own layout and colour options
+- Light on resources: the edge light, mini player and stand-in taskbar only exist while they are switched on
 - Per-song timing offset and lyrics cache
 
-| | |
-|---|---|
-| ![Timeline](docs/timeline.jpg) | ![Garden](docs/garden.jpg) |
-| ![Album](docs/album.jpg) | ![Settings](docs/settings.jpg) |
+|                                |                                |
+| ------------------------------ | ------------------------------ |
+| ![Timeline](docs/timeline.jpg) | ![Garden](docs/garden.jpg)     |
+| ![Album](docs/album.jpg)       | ![Settings](docs/settings.jpg) |
 
 ## Building
 
