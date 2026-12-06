@@ -15,6 +15,7 @@
     "core:window:allow-set-position",
     "core:window:allow-start-resize-dragging",
     "core:window:allow-set-resizable",
+    "core:window:allow-set-always-on-top",
     {
       "identifier": "http:default",
       "allow": [

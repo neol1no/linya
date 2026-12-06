@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_MINIMIZE, SW_RESTORE, SW_SHOWNA, SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SetForegroundWindow, SetWindowPos, ShowWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
-use windows::core::{HSTRING, Interface, PWSTR, w};
+use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, w};
 
 #[derive(Clone)]
 struct Pin {
@@ -347,6 +347,21 @@ pub fn start_menu() {
 
 /// Slides the bar up while the cursor rests on the bottom edge of the lyrics screen,
 /// and away again shortly after it leaves.
+/// ShellExecute with a verb ("open"), a file or program, and optional arguments.
+pub fn shell_open(verb: &str, file: &str, args: Option<&str>) {
+    unsafe {
+        let args = args.map(HSTRING::from);
+        ShellExecuteW(
+            None,
+            &HSTRING::from(verb),
+            &HSTRING::from(file),
+            args.as_ref().map_or(PCWSTR::null(), |a| PCWSTR(a.as_ptr())),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}
+
 /// Native taskbars we hid, so they can be put back.
 static HIDDEN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
@@ -392,16 +407,18 @@ pub fn spawn_reveal(app: AppHandle) {
         let mut tick = 0u32;
         let mut left_at: Option<Instant> = None;
         loop {
-            std::thread::sleep(Duration::from_millis(30));
-            let Some(bar) = app.get_webview_window("taskbar") else {
-                continue;
-            };
             let area = *app.state::<Taskbar>().area.lock().unwrap();
-            // Once a second; Explorer can bring its bar back (display changes, restarts).
+            // No bar to reveal (not in full-screen mode): look only now and then.
+            std::thread::sleep(Duration::from_millis(if area.is_some() { 30 } else { 300 }));
             tick = tick.wrapping_add(1);
-            if tick % 33 == 1 || (area.is_none() && !HIDDEN.lock().unwrap().is_empty()) {
+            // Once a second while active; Explorer can bring its bar back (display changes, restarts).
+            if area.is_some() && tick % 33 == 1 || area.is_none() && !HIDDEN.lock().unwrap().is_empty() {
                 sync_native_bar(area);
             }
+            let Some(bar) = app.get_webview_window("taskbar") else {
+                shown = false;
+                continue;
+            };
             let Some((x, y, w, h)) = area else {
                 if shown {
                     shown = false;

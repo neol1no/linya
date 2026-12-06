@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DEFAULT_PALETTE } from "./artwork";
 import { loadGlow, type GlowSettings, type GlowStyle } from "./glow-settings";
@@ -411,17 +410,13 @@ function setRunning(on: boolean) {
 }
 
 async function startApp() {
-  invoke("glow_place", { visible: settings.enabled }).catch(console.error);
   setRunning(settings.enabled);
   listen<AudioFrame>("audio", ({ payload }) => onFrame(payload));
   listen<{ accent: string; accent2: string }>("palette", ({ payload }) => setColours(payload));
   listen<GlowSettings>("glow-settings", ({ payload }) => {
     const toggled = payload.enabled !== settings.enabled;
     settings = payload;
-    if (toggled) {
-      invoke("glow_place", { visible: settings.enabled }).catch(console.error);
-      setRunning(settings.enabled);
-    }
+    if (toggled) setRunning(settings.enabled);
   });
 }
 

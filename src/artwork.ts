@@ -14,10 +14,15 @@ export async function artworkFor(trackId: string, isCurrent: () => boolean): Pro
   return null;
 }
 
-/** The user's own colours, if they chose fixed colours over the cover's (Settings → Lyrics style). */
-export function fixedPalette(): Palette | null {
+/** Lyrics (and the edge light), the notch and the mini player each keep their own colour choice. */
+export type Scope = "lyrics" | "notch" | "player";
+const COLOUR_KEY: Record<Scope, string> = { lyrics: "colours", notch: "colours-notch", player: "colours-player" };
+export const colourKey = (scope: Scope) => COLOUR_KEY[scope];
+
+/** The user's own colours, if they chose fixed colours over the cover's (Settings). */
+export function fixedPalette(scope: Scope = "lyrics"): Palette | null {
   try {
-    const c = JSON.parse(localStorage.getItem("colours") ?? "null");
+    const c = JSON.parse(localStorage.getItem(COLOUR_KEY[scope]) ?? "null");
     if (c?.mode !== "fixed") return null;
     const [h1, s1, l1] = rgbToHsl(...hexToRgb(c.a));
     const [h2, s2, l2] = rgbToHsl(...hexToRgb(c.b));
@@ -35,7 +40,7 @@ export function fixedPalette(): Palette | null {
 }
 
 /** What to use without a cover: the fixed colours, else the default pink. */
-export const fallbackPalette = () => fixedPalette() ?? DEFAULT_PALETTE;
+export const fallbackPalette = (scope: Scope = "lyrics") => fixedPalette(scope) ?? DEFAULT_PALETTE;
 
 const hexToRgb = (hex: string): [number, number, number] => {
   const n = parseInt(hex.replace("#", ""), 16);
@@ -46,8 +51,8 @@ const hexToRgb = (hex: string): [number, number, number] => {
  * Picks the most prominent hue on the cover and a second one at least 40° away.
  * Nearly grey covers only get a light tint.
  */
-export async function paletteFrom(url: string): Promise<Palette> {
-  const fixed = fixedPalette();
+export async function paletteFrom(url: string, scope: Scope = "lyrics"): Promise<Palette> {
+  const fixed = fixedPalette(scope);
   if (fixed) return fixed;
   const img = new Image();
   img.src = url;

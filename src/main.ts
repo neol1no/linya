@@ -4,6 +4,7 @@ import "@fontsource/instrument-serif/400.css";
 import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono";
 
+import { loadGlow, type GlowSettings } from "./glow-settings";
 import { artworkFor, fallbackPalette, paletteFrom, type Palette } from "./artwork";
 import type { Lyrics } from "./lyrics/model";
 import { Background } from "./render/background";
@@ -115,15 +116,20 @@ async function showArtwork(url: string | null) {
   shareSong?.();
   background.setArtwork(url);
   renderer.setArt?.(url);
-  setPalette(url ? await paletteFrom(url).catch(fallbackPalette) : fallbackPalette());
+  setPalette(url ? await paletteFrom(url).catch(() => fallbackPalette()) : fallbackPalette());
 }
 
 /** The render loop. `clock` returns the song position, or null when nothing should show. */
 function run(clock: () => number | null) {
+  let skip = false;
   const tick = () => {
     const t = clock();
-    root.classList.toggle("hidden", t === null && !arranging && !statusEl.classList.contains("show"));
-    if (t !== null) renderer.frame(t);
+    const hidden = t === null && !arranging && !statusEl.classList.contains("show");
+    root.classList.toggle("hidden", hidden);
+    // Nothing showing: check back a few times a second. Paused: draw every other frame.
+    if (hidden) return void setTimeout(() => requestAnimationFrame(tick), 300);
+    skip = !media?.playing && !skip;
+    if (t !== null && !skip) renderer.frame(t);
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -158,11 +164,20 @@ async function startApp() {
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("taskbar_enabled", { on: localStorage.getItem("taskbar") !== "off" }).catch(console.error);
   await relayout(settings);
+  // The edge light and mini player are separate windows, created only while switched on.
+  let glowOn = loadGlow().enabled;
+  if (glowOn) invoke("glow_place", { visible: true }).catch(console.error);
+  if (localStorage.getItem("player") === "on") invoke("player_enable", { on: true }).catch(console.error);
+  listen<GlowSettings>("glow-settings", ({ payload }) => {
+    if (payload.enabled === glowOn) return;
+    glowOn = payload.enabled;
+    invoke("glow_place", { visible: glowOn }).catch(console.error);
+  });
   // The settings page flips the stand-in taskbar; placing it again shows or hides it.
   listen("taskbar-enabled", () => relayout(settings));
   // Fixed colours switched on or off, or changed: work the colours out again (this re-shares them).
   listen("colours-changed", async () =>
-    setPalette(artUrl ? await paletteFrom(artUrl).catch(fallbackPalette) : fallbackPalette()),
+    setPalette(artUrl ? await paletteFrom(artUrl).catch(() => fallbackPalette()) : fallbackPalette()),
   );
 
   listen<Style>("set-style", ({ payload }) => {
@@ -290,14 +305,15 @@ async function startApp() {
  * lines with word timing, looping, so the styles can be checked without Tauri.
  */
 async function startDemo(params: URLSearchParams) {
-  const { DEMO } = await import("./demo");
+  const { DEMO: PLACEHOLDER, DEMO_SONGS } = await import("./demo");
+  const DEMO = DEMO_SONGS[params.get("song") ?? ""] ?? PLACEHOLDER;
   const style = (params.get("style") as Style) ?? "poster";
   root.dataset.mode = params.get("mode") ?? "stage";
   setStyle(style);
   settings = { style, mode: "stage", monitor: null };
   // `live`: replay whatever the app is playing right now, when there is something with lyrics.
   if (params.has("live") && (await startLive())) return;
-  showTrack({ title: "Paper Lanterns", artist: "Demo Artist" });
+  showTrack({ title: DEMO.title, artist: DEMO.artist });
   await showArtwork(params.get("art") ?? DEMO.art);
   showLyrics(DEMO.lyrics);
   setMedia({ durationMs: DEMO.duration, playing: true });

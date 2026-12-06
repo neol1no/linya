@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize,
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
@@ -102,7 +102,7 @@ struct Layout {
 
 /// Places the lyrics window. Returns `(chosen monitor index, monitor count)`.
 #[tauri::command]
-fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), String> {
+async fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), String> {
     let win = app.get_webview_window("overlay").ok_or("no window")?;
     let e = |x: tauri::Error| x.to_string();
     let monitors = win.available_monitors().map_err(e)?;
@@ -164,19 +164,19 @@ fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), String
     .map_err(e)?;
     win.show().map_err(e)?;
     // Full-screen lyrics cover Windows' taskbar on that screen, so bring our own (if wanted).
-    if let Some(bar) = app.get_webview_window("taskbar") {
-        let tb = app.state::<taskbar::Taskbar>();
+    let tb = app.state::<taskbar::Taskbar>();
+    if layout.mode == "stage" && tb.on.load(std::sync::atomic::Ordering::Relaxed) {
+        let bar = spawn_window(&app, "taskbar").map_err(e)?;
         // Placed here, hidden; taskbar::spawn_reveal shows it when the cursor reaches the bottom edge.
-        *tb.area.lock().unwrap() = if layout.mode == "stage" && tb.on.load(std::sync::atomic::Ordering::Relaxed) {
-            let h = (48.0 * mon.scale_factor()) as u32;
-            let (x, y) = (mon.position().x, mon.position().y + mon.size().height as i32 - h as i32);
-            bar.set_size(PhysicalSize::new(mon.size().width, h)).map_err(e)?;
-            bar.set_position(PhysicalPosition::new(x, y)).map_err(e)?;
-            bar.set_always_on_top(true).map_err(e)?;
-            Some((x, y, mon.size().width as i32, h as i32))
-        } else {
-            None
-        };
+        let h = (48.0 * mon.scale_factor()) as u32;
+        let (x, y) = (mon.position().x, mon.position().y + mon.size().height as i32 - h as i32);
+        bar.set_size(PhysicalSize::new(mon.size().width, h)).map_err(e)?;
+        bar.set_position(PhysicalPosition::new(x, y)).map_err(e)?;
+        bar.set_always_on_top(true).map_err(e)?;
+        *tb.area.lock().unwrap() = Some((x, y, mon.size().width as i32, h as i32));
+    } else {
+        *tb.area.lock().unwrap() = None;
+        close_window(&app, "taskbar");
     }
     // The edge light moves with the lyrics.
     if let Some(g) = app.get_webview_window("glow")
@@ -193,26 +193,101 @@ async fn media_control(action: String, position_ms: Option<f64>) -> Result<(), S
     media::control(&action, position_ms).map_err(|e| e.to_string())
 }
 
+/// Windows that exist only while they're in use: each one is a whole WebView2 process,
+/// so the edge light, mini player and stand-in taskbar are built on demand (`"create": false`).
+fn spawn_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
+    if let Some(w) = app.get_webview_window(label) {
+        return Ok(w);
+    }
+    let cfg = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == label)
+        .ok_or(tauri::Error::WindowNotFound)?;
+    let w = tauri::WebviewWindowBuilder::from_config(app, cfg)?.build()?;
+    if label == "glow" {
+        no_activate(&w);
+    }
+    Ok(w)
+}
+
+fn close_window(app: &AppHandle, label: &str) {
+    if let Some(w) = app.get_webview_window(label) {
+        let _ = w.destroy();
+    }
+}
+
+// async: building a window inside a sync command deadlocks WebView2 on Windows.
+#[tauri::command]
+async fn player_enable(app: AppHandle, on: bool) -> Result<(), String> {
+    if on {
+        spawn_window(&app, "player").map(|_| ()).map_err(|e| e.to_string())
+    } else {
+        close_window(&app, "player");
+        Ok(())
+    }
+}
+
+/// The shell's icon for a file or folder the user dropped on the notch.
+#[tauri::command]
+async fn file_icon(path: String) -> Option<String> {
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+    icons::shell_icon(&path, 64)
+}
+
+#[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    if !std::path::Path::new(&path).exists() {
+        return Err("it's gone".into());
+    }
+    taskbar::shell_open("open", &path, None);
+    Ok(())
+}
+
+#[tauri::command]
+fn reveal_path(path: String) -> Result<(), String> {
+    if !std::path::Path::new(&path).exists() {
+        return Err("it's gone".into());
+    }
+    taskbar::shell_open("open", "explorer.exe", Some(&format!("/select,\"{path}\"")));
+    Ok(())
+}
+
 /// The notch window never changes size (resizing a transparent window flickers).
 /// Instead it is click-through except over the black blob, whose size the page
 /// reports here in logical px.
 #[derive(Default)]
 struct NotchHit(Mutex<(f64, f64)>);
 
-/// Room for the open panel; matches SIZE.open in src/notch.ts plus a margin for its shadow.
-const NOTCH_W: f64 = 620.0;
-const NOTCH_H: f64 = 192.0;
-
+/// `width` and `height` (logical px, before `zoom`) leave room for the open panel; `zoom` is the
+/// notch's size setting; `monitor` indexes Windows' monitor list, None for the main screen.
 #[tauri::command]
-fn notch_place(app: AppHandle, visible: bool) -> Result<(), String> {
+fn notch_place(
+    app: AppHandle,
+    visible: bool,
+    width: f64,
+    height: f64,
+    zoom: f64,
+    monitor: Option<usize>,
+) -> Result<(), String> {
     let win = app.get_webview_window("notch").ok_or("no notch window")?;
     let e = |x: tauri::Error| x.to_string();
     if !visible {
         return win.hide().map_err(e);
     }
-    let mon = win.primary_monitor().map_err(e)?.ok_or("no monitor")?;
+    let monitors = win.available_monitors().map_err(e)?;
+    let mon = match monitor.and_then(|i| monitors.get(i)) {
+        Some(m) => m.clone(),
+        None => win.primary_monitor().map_err(e)?.ok_or("no monitor")?,
+    };
     let scale = mon.scale_factor();
-    let (w, h) = ((NOTCH_W * scale) as u32, (NOTCH_H * scale) as u32);
+    let k = scale * zoom.clamp(0.5, 2.0);
+    let (w, h) = ((width * k) as u32, (height * k) as u32);
     win.set_size(PhysicalSize::new(w, h)).map_err(e)?;
     win.set_position(PhysicalPosition::new(
         mon.position().x + (mon.size().width as i32 - w as i32) / 2,
@@ -280,8 +355,10 @@ fn spawn_overlay_hover(app: AppHandle) {
     std::thread::spawn(move || {
         let mut ignoring = true;
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(40));
             let hit = app.state::<OverlayHit>();
+            let rect = *hit.rect.lock().unwrap();
+            // Only the album card has controls to hover; every other style can sleep.
+            std::thread::sleep(std::time::Duration::from_millis(if rect.is_some() { 40 } else { 250 }));
             if hit.arranging.load(std::sync::atomic::Ordering::Relaxed) {
                 ignoring = false;
                 continue;
@@ -289,7 +366,6 @@ fn spawn_overlay_hover(app: AppHandle) {
             let Some(win) = app.get_webview_window("overlay") else {
                 continue;
             };
-            let rect = *hit.rect.lock().unwrap();
             let inside = match (rect, win.cursor_position(), win.inner_position(), win.scale_factor()) {
                 (Some((x, y, w, h)), Ok(c), Ok(p), Ok(s)) if win.is_visible().unwrap_or(false) => {
                     let (cx, cy) = ((c.x - p.x as f64) / s, (c.y - p.y as f64) / s);
@@ -346,13 +422,16 @@ fn spawn_notch_hover(app: AppHandle) {
     std::thread::spawn(move || {
         let mut ignoring = None;
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(25));
             let Some(win) = app.get_webview_window("notch") else {
+                std::thread::sleep(std::time::Duration::from_millis(500));
                 continue;
             };
+            // Hidden: nothing to hover, so look only now and then.
             if !win.is_visible().unwrap_or(false) {
+                std::thread::sleep(std::time::Duration::from_millis(300));
                 continue;
             }
+            std::thread::sleep(std::time::Duration::from_millis(25));
             let (Ok(c), Ok(p), Ok(sz), Ok(scale)) = (
                 win.cursor_position(),
                 win.outer_position(),
@@ -393,16 +472,17 @@ fn no_activate(win: &tauri::WebviewWindow) {
 
 /// The edge light: a click-through layer over the whole primary monitor.
 #[tauri::command]
-fn glow_place(app: AppHandle, audio: tauri::State<AudioRun>, visible: bool) -> Result<(), String> {
-    let win = app.get_webview_window("glow").ok_or("no glow window")?;
+async fn glow_place(app: AppHandle, audio: tauri::State<'_, AudioRun>, visible: bool) -> Result<(), String> {
     let e = |x: tauri::Error| x.to_string();
-    let mut run = audio.0.lock().unwrap();
-    if let Some(r) = run.take() {
+    if let Some(r) = audio.0.lock().unwrap().take() {
         r.store(false, std::sync::atomic::Ordering::Relaxed);
     }
     if !visible {
-        return win.hide().map_err(e);
+        close_window(&app, "glow");
+        return Ok(());
     }
+    let win = spawn_window(&app, "glow").map_err(e)?;
+    let mut run = audio.0.lock().unwrap();
     *run = Some(audio::start(app.clone()));
     // Light up the screen the lyrics are on.
     let mon = app
@@ -547,6 +627,10 @@ pub fn run() {
             open_lyrics_folder,
             get_artwork,
             apply_layout,
+            player_enable,
+            file_icon,
+            open_path,
+            reveal_path,
             media_control,
             notch_place,
             notch_hit,
@@ -570,10 +654,8 @@ pub fn run() {
             app.manage(NotchHit(Mutex::new((200.0, 34.0))));
             app.manage(AudioRun::default());
             app.manage(system::CpuTimes::default());
-            for label in ["notch", "glow"] {
-                if let Some(w) = app.get_webview_window(label) {
-                    no_activate(&w);
-                }
+            if let Some(w) = app.get_webview_window("notch") {
+                no_activate(&w);
             }
             spawn_notch_hover(app.handle().clone());
             taskbar::spawn_reveal(app.handle().clone());
