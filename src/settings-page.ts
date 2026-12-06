@@ -5,6 +5,9 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { artworkFor } from "./artwork";
 import { loadSettings, type Style } from "./settings";
 import { GLOW_STYLES, loadGlow, type GlowSettings } from "./glow-settings";
+import { NOTCH_KEY, NOTCH_TABS, loadNotch } from "./notch-config";
+import { PLAYER_KEY, loadPlayer } from "./player-config";
+import { card, colourCard, remarkSegs } from "./settings-forms";
 
 const inApp = "__TAURI_INTERNALS__" in window;
 const send = (event: string, payload?: unknown) => (inApp ? emit(event, payload).catch(console.error) : undefined);
@@ -98,15 +101,44 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("nav button[data-pa
     document.querySelectorAll("nav .on, main .on").forEach((e) => e.classList.remove("on"));
     b.classList.add("on");
     moveNavPill(b);
-    $(`#${b.dataset.page}`).classList.add("on");
-    if (b.dataset.page === "display") {
+    const page = $(`#${b.dataset.page}`);
+    page.classList.add("on");
+    remarkSegs(page); // segmented controls can only measure themselves while shown
+    syncFrames(page);
+    if (b.dataset.page === "lyrics") {
+      markColours();
       markMode(); // the pill measures its buttons, which were hidden
       loadScreens(); // so does the screen map; screens may also have changed
     }
-    if (b.dataset.page === "lyrics") markColours();
   };
 }
 moveNavPill($("nav button.on"));
+
+/** Previews run whole pages; keep only the ones on the page in front alive. */
+function syncFrames(page: HTMLElement) {
+  for (const f of document.querySelectorAll<HTMLIFrameElement>("main iframe")) {
+    const want = page.contains(f);
+    if (f.id === "style-preview") {
+      if (want) {
+        previewing = null;
+        showPreview(settings.style);
+      } else {
+        previewing = null;
+        f.src = "about:blank";
+      }
+      continue;
+    }
+    const src = f.dataset.src;
+    if (!src) continue;
+    if (want && f.dataset.on !== "1") {
+      f.dataset.on = "1";
+      f.src = src;
+    } else if (!want && f.dataset.on === "1") {
+      f.dataset.on = "0";
+      f.src = "about:blank";
+    }
+  }
+}
 
 // lyrics style
 let settings = loadSettings();
@@ -151,16 +183,39 @@ const markStyle = () => {
     .forEach((t) => t.classList.toggle("sel", t.dataset.v === settings.style));
   markArrange();
 };
-// Carousel: arrows page through the styles; the mouse wheel scrolls sideways.
+// Carousel: arrows page through the styles and the mouse wheel scrolls sideways, both easing toward a target.
+let glideTo = 0;
+let glideFrame = 0;
+const maxScroll = () => styleGrid.scrollWidth - styleGrid.clientWidth;
+function glide(to: number) {
+  glideTo = Math.max(0, Math.min(maxScroll(), to));
+  if (glideFrame) return;
+  let last = performance.now();
+  const step = (now: number) => {
+    const dt = Math.min(48, now - last);
+    last = now;
+    const d = glideTo - styleGrid.scrollLeft;
+    if (Math.abs(d) < 0.5) {
+      styleGrid.scrollLeft = glideTo;
+      glideFrame = 0;
+      return;
+    }
+    // Frame-rate independent exponential ease: covers ~90% of the distance in 250 ms.
+    styleGrid.scrollLeft += d * (1 - Math.exp(-dt / 110));
+    glideFrame = requestAnimationFrame(step);
+  };
+  glideFrame = requestAnimationFrame(step);
+}
+/** Where a nudge should start from: the end of a glide in progress, else where it rests. */
+const glideFrom = () => (glideFrame ? glideTo : styleGrid.scrollLeft);
 for (const b of document.querySelectorAll<HTMLButtonElement>(".car-btn"))
-  b.onclick = () =>
-    styleGrid.scrollBy({ left: Number(b.dataset.dir) * styleGrid.clientWidth * 0.75, behavior: "smooth" });
+  b.onclick = () => glide(glideFrom() + Number(b.dataset.dir) * styleGrid.clientWidth * 0.75);
 styleGrid.addEventListener(
   "wheel",
   (e) => {
     if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     e.preventDefault();
-    styleGrid.scrollBy({ left: e.deltaY });
+    glide(glideFrom() + e.deltaY * (e.deltaMode === 1 ? 40 : 1.2));
   },
   { passive: false },
 );
@@ -359,7 +414,7 @@ for (const s of GLOW_STYLES) {
   b.className = "tile glow-tile";
   b.dataset.v = s.id;
   b.innerHTML = `<div class="frame"><iframe tabindex="-1"></iframe></div><b></b><small></small>`;
-  b.querySelector("iframe")!.src = `glow.html?demo&style=${s.id}&intensity=${glow.intensity}`;
+  b.querySelector("iframe")!.dataset.src = `glow.html?demo&style=${s.id}&intensity=${glow.intensity}`;
   b.querySelector("b")!.textContent = s.name;
   b.querySelector("small")!.textContent = s.about;
   b.onclick = () => {
@@ -388,16 +443,290 @@ const playerOn = $<HTMLInputElement>("#player-on");
 playerOn.checked = localStorage.getItem("player") === "on";
 playerOn.onchange = () => {
   localStorage.setItem("player", playerOn.checked ? "on" : "off");
-  send("player-enabled", playerOn.checked);
+  call("player_enable", { on: playerOn.checked });
 };
+const playerForms = $("#player-forms");
+const playerCfg = loadPlayer();
+colourCard(
+  playerForms,
+  "player",
+  "Colours",
+  "Take them from each song's cover, or keep your own. Separate from the lyrics.",
+);
+card(playerForms, PLAYER_KEY, playerCfg, [
+  { type: "toggle", key: "lyrics", label: "Lyrics", hint: "Show the scrolling lyrics on the card.", icon: "text" },
+  { type: "toggle", key: "controls", label: "Controls", hint: "Previous, play and next.", icon: "hand" },
+  { type: "toggle", key: "progress", label: "Progress bar", hint: "Elapsed time and the seek bar.", icon: "clock" },
+  {
+    type: "toggle",
+    key: "coverBackdrop",
+    label: "Cover backdrop",
+    hint: "A blurred copy of the cover behind the card.",
+    icon: "drop",
+  },
+  { type: "toggle", key: "onTop", label: "Always on top", hint: "Stay above your other windows.", icon: "pin" },
+]);
+card(playerForms, PLAYER_KEY, playerCfg, [
+  {
+    type: "range",
+    key: "opacity",
+    label: "Opacity",
+    hint: "See-through card.",
+    icon: "eye",
+    min: 0.4,
+    max: 1,
+    step: 0.05,
+    show: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    type: "range",
+    key: "radius",
+    label: "Corners",
+    hint: "How round the card is.",
+    icon: "round",
+    min: 0,
+    max: 40,
+    step: 1,
+    show: (v) => `${v} px`,
+  },
+  {
+    type: "range",
+    key: "fontScale",
+    label: "Lyric size",
+    icon: "text",
+    min: 0.7,
+    max: 1.6,
+    step: 0.05,
+    show: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    type: "range",
+    key: "blur",
+    label: "Backdrop blur",
+    icon: "drop",
+    min: 0,
+    max: 80,
+    step: 5,
+    show: (v) => `${v} px`,
+  },
+]);
 
-// notch
+// notch & dock
 const notchOn = $<HTMLInputElement>("#notch-on");
 notchOn.checked = localStorage.getItem("notch") !== "off";
 notchOn.onchange = () => {
   localStorage.setItem("notch", notchOn.checked ? "on" : "off");
   send("notch-enabled", notchOn.checked);
 };
+const notchForms = $("#notch-forms");
+const notchCfg = loadNotch();
+const sec = (v: number) => `${v.toFixed(v < 10 && v % 1 ? 1 : 0)} s`;
+const screenOptions = async () => {
+  const list = (await call<Screen[]>("monitors_info")) ?? [];
+  return [
+    { v: null, label: "Main screen" },
+    ...list.map((m, i) => ({ v: i, label: `Screen ${i + 1} · ${m.w} × ${m.h}${m.primary ? " · Main" : ""}` })),
+  ];
+};
+colourCard(
+  notchForms,
+  "notch",
+  "Colours",
+  "Take them from each song's cover, or keep your own. Separate from the lyrics.",
+);
+card(notchForms, NOTCH_KEY, notchCfg, [
+  {
+    type: "chips",
+    key: "tabs",
+    label: "Tabs",
+    hint: "Pick what the dock shows.",
+    icon: "tabs",
+    options: NOTCH_TABS.map((t) => ({ id: t.id, label: t.name })),
+  },
+  {
+    type: "select",
+    key: "startTab",
+    label: "Opens on",
+    hint: "The tab you see first.",
+    icon: "tabs",
+    options: [{ v: "last", label: "Where I left off" }, ...NOTCH_TABS.map((t) => ({ v: t.id, label: t.name }))],
+  },
+  {
+    type: "select",
+    key: "monitor",
+    label: "Screen",
+    hint: "Where the dock hangs.",
+    icon: "screen",
+    options: screenOptions,
+  },
+  {
+    type: "toggle",
+    key: "alwaysShow",
+    label: "Always visible",
+    hint: "Keep the pill up when nothing is playing.",
+    icon: "eye",
+  },
+]);
+card(notchForms, NOTCH_KEY, notchCfg, [
+  {
+    type: "seg",
+    key: "trigger",
+    label: "Open with",
+    hint: "Hover it, or click it.",
+    icon: "hand",
+    options: [
+      { v: "hover", label: "Hover" },
+      { v: "click", label: "Click" },
+    ],
+  },
+  {
+    type: "range",
+    key: "openDelay",
+    label: "Open delay",
+    hint: "How long to hover before it opens.",
+    icon: "clock",
+    min: 0,
+    max: 800,
+    step: 20,
+    show: (v) => `${v} ms`,
+  },
+  {
+    type: "range",
+    key: "closeDelay",
+    label: "Close delay",
+    hint: "How long it waits after you leave.",
+    icon: "clock",
+    min: 0,
+    max: 1500,
+    step: 50,
+    show: (v) => `${v} ms`,
+  },
+]);
+card(notchForms, NOTCH_KEY, notchCfg, [
+  {
+    type: "range",
+    key: "scale",
+    label: "Size",
+    hint: "Scales the whole dock.",
+    icon: "size",
+    min: 0.8,
+    max: 1.5,
+    step: 0.05,
+    show: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    type: "range",
+    key: "openWidth",
+    label: "Open width",
+    icon: "size",
+    min: 480,
+    max: 760,
+    step: 10,
+    show: (v) => `${v} px`,
+  },
+  {
+    type: "range",
+    key: "pillWidth",
+    label: "Pill width",
+    hint: "The closed pill.",
+    icon: "size",
+    min: 140,
+    max: 320,
+    step: 10,
+    show: (v) => `${v} px`,
+  },
+  {
+    type: "range",
+    key: "radius",
+    label: "Corners",
+    hint: "How round the open panel is.",
+    icon: "round",
+    min: 12,
+    max: 44,
+    step: 1,
+    show: (v) => `${v} px`,
+  },
+  {
+    type: "range",
+    key: "opacity",
+    label: "Opacity",
+    hint: "Let the desktop show through.",
+    icon: "eye",
+    min: 0.5,
+    max: 1,
+    step: 0.05,
+    show: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    type: "range",
+    key: "wash",
+    label: "Colour wash",
+    hint: "How strongly the cover tints it.",
+    icon: "drop",
+    min: 0,
+    max: 2,
+    step: 0.1,
+    show: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    type: "range",
+    key: "speed",
+    label: "Animation speed",
+    icon: "speed",
+    min: 0.5,
+    max: 2,
+    step: 0.1,
+    show: (v) => `${v.toFixed(1)}×`,
+  },
+]);
+card(notchForms, NOTCH_KEY, notchCfg, [
+  { type: "toggle", key: "pillArt", label: "Cover in the pill", icon: "dot" },
+  { type: "toggle", key: "pillEq", label: "Level meter in the pill", icon: "dot" },
+  { type: "toggle", key: "pillProgress", label: "Progress line in the pill", icon: "dot" },
+]);
+card(notchForms, NOTCH_KEY, notchCfg, [
+  { type: "toggle", key: "clock24", label: "24-hour clock", icon: "clock" },
+  {
+    type: "seg",
+    key: "weekStart",
+    label: "Week starts on",
+    icon: "clock",
+    options: [
+      { v: 1, label: "Monday" },
+      { v: 0, label: "Sunday" },
+    ],
+  },
+  { type: "toggle", key: "secondsHand", label: "Seconds hand", hint: "On the analogue clock.", icon: "clock" },
+  {
+    type: "range",
+    key: "focusMinutes",
+    label: "Focus timer",
+    hint: "Length of one session.",
+    icon: "clock",
+    min: 5,
+    max: 90,
+    step: 5,
+    show: (v) => `${v} min`,
+  },
+]);
+card(notchForms, NOTCH_KEY, notchCfg, [
+  {
+    type: "toggle",
+    key: "toasts",
+    label: "Show notifications",
+    hint: "Windows notifications stretch the pill for a moment.",
+    icon: "bell",
+  },
+  { type: "range", key: "toastSeconds", label: "Notification time", icon: "bell", min: 2, max: 12, step: 1, show: sec },
+  {
+    type: "button",
+    label: "File shelf",
+    hint: "Drop files on the notch to keep them one hover away.",
+    icon: "folder",
+    text: "Clear shelf",
+    run: () => localStorage.setItem("notch-files", "[]"),
+  },
+]);
 
 // follow the album colour and what's playing
 const applyAccent = (accent: string) => document.documentElement.style.setProperty("--accent", accent);

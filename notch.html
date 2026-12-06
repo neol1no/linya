@@ -51,6 +51,11 @@
               <path d="M10 2v4M14 2v4M10 18v4M14 18v4M2 10h4M2 14h4M18 10h4M18 14h4" />
             </svg>
           </button>
+          <button data-tab="files" aria-label="Files" title="Files">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            </svg>
+          </button>
         </div>
         <span class="head-title"></span>
         <button class="gear" aria-label="Settings" title="Settings">
@@ -168,6 +173,18 @@
           <div class="stat-top"><small class="label">Memory</small><b class="stat-val">–</b></div>
           <div class="meter"><div></div></div>
           <small class="stat-sub"></small>
+        </div>
+      </div>
+
+      <!-- Files: drop things on the notch to keep them handy. -->
+      <div class="page" data-page="files">
+        <div class="card shelf empty">
+          <div class="shelf-top">
+            <small class="label shelf-count">Drop files here</small>
+            <button class="ghost-btn" id="shelf-clear">Clear</button>
+          </div>
+          <div class="shelf-list"></div>
+          <div class="drop-hint">Drop files or folders here</div>
         </div>
       </div>
     </div>

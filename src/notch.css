@@ -35,26 +35,36 @@ img {
 #notch {
   --ease: cubic-bezier(0.32, 1.25, 0.4, 1);
   --soft: cubic-bezier(0.2, 0.8, 0.3, 1);
+  /* Set from the notch settings (notch.ts). */
+  --pill-w: 200px;
+  --open-w: 600px;
+  --radius: 30px;
+  --alpha: 1;
+  --wash: 1;
+  --speed: 1;
+  --scale: 1;
+  --t: calc(0.42s / var(--speed));
+  zoom: var(--scale);
   position: absolute;
   top: 0;
   left: 50%;
   translate: -50% 0;
-  width: 200px;
+  width: var(--pill-w);
   height: 34px;
-  background: #000;
+  background: rgb(0 0 0 / var(--alpha));
   border-radius: 0 0 17px 17px;
   overflow: hidden;
   color: #fff;
   transition:
-    width 0.42s var(--ease),
-    height 0.42s var(--ease),
-    border-radius 0.42s var(--ease),
-    box-shadow 0.42s ease;
+    width var(--t) var(--ease),
+    height var(--t) var(--ease),
+    border-radius var(--t) var(--ease),
+    box-shadow var(--t) ease;
 }
 #notch.open {
-  width: 600px;
+  width: var(--open-w);
   height: 172px;
-  border-radius: 0 0 30px 30px;
+  border-radius: 0 0 var(--radius) var(--radius);
   /* No outer shadow: the window edge would cut it off into a visible box. */
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 }
@@ -63,7 +73,11 @@ img {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(70% 90% at 20% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%);
+  background: radial-gradient(
+    70% 90% at 20% -10%,
+    color-mix(in srgb, var(--accent) calc(22% * var(--wash)), transparent),
+    transparent 70%
+  );
   opacity: 0;
   transition: opacity 0.5s ease;
   pointer-events: none;
@@ -79,7 +93,7 @@ img {
   position: absolute;
   top: 0;
   left: 50%;
-  width: 200px;
+  width: var(--pill-w);
   height: 34px;
   translate: -50% 0;
   /* Comes back only once the blob has nearly shrunk to fit it. */
@@ -257,7 +271,7 @@ img {
 .head {
   position: absolute;
   left: 50%;
-  width: 572px;
+  width: calc(var(--open-w) - 28px);
   translate: -50% 0;
   top: 8px;
   height: 28px;
@@ -345,7 +359,7 @@ img {
 .page {
   position: absolute;
   left: 50%;
-  width: 580px;
+  width: calc(var(--open-w) - 20px);
   translate: -50% 0;
   top: 42px;
   height: 120px;
@@ -880,4 +894,140 @@ b {
   height: 10px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.1);
+}
+
+/* settings: what the pill shows, which tabs exist */
+#notch.no-art .pill-art,
+#notch.no-pill-eq:not(.open) .eq,
+#notch.no-progress .mini {
+  display: none;
+}
+.tabs button[hidden] {
+  display: none;
+}
+
+/* files shelf */
+
+.page[data-page="files"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 8px;
+}
+.shelf-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 16px;
+}
+.shelf-top .ghost-btn {
+  height: 18px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+.shelf-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.shelf-list::-webkit-scrollbar {
+  display: none;
+}
+.file {
+  position: relative;
+  flex: none;
+  width: 74px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  transition: background-color 0.15s ease;
+}
+.file:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+.file img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+.file span {
+  max-width: 100%;
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+.file .x,
+.file .find {
+  position: absolute;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.file .x {
+  right: 3px;
+}
+.file .find {
+  left: 3px;
+}
+.file:hover .x,
+.file:hover .find {
+  opacity: 1;
+}
+.file .x svg,
+.file .find svg {
+  width: 9px;
+  height: 9px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.drop-hint {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+.dragging .shelf {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.dragging .drop-hint {
+  border-color: var(--accent);
+  color: #fff;
+}
+.shelf.empty .shelf-list,
+.shelf:not(.empty) .drop-hint {
+  display: none;
+}
+.file img:not([src]) {
+  opacity: 0;
 }

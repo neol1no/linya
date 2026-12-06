@@ -783,7 +783,6 @@ input[type="range"]::-webkit-slider-thumb {
   grid-auto-columns: calc((100% - 3 * 8px) / 4);
   gap: 8px;
   overflow-x: auto;
-  scroll-snap-type: x mandatory;
   scrollbar-width: none;
   /* Room for the selected tile's border at the edges. */
   padding: 1px;
@@ -792,7 +791,6 @@ input[type="range"]::-webkit-slider-thumb {
   display: none;
 }
 .car-track .tile {
-  scroll-snap-align: start;
   padding: 12px;
 }
 .car-track .tile .glyph {
@@ -934,4 +932,78 @@ input[type="range"]::-webkit-slider-thumb {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Display & timing sits at the foot of the list, apart from the style pages. */
+.nav-list {
+  flex: 1;
+}
+.nav-list .nav-bottom {
+  margin-top: auto;
+}
+.player-stage {
+  aspect-ratio: auto;
+  height: 232px;
+  background: var(--deep);
+}
+.player-stage iframe {
+  width: 440px;
+  height: 200px;
+  margin: 16px auto;
+  display: block;
+}
+.range-val {
+  width: 48px;
+  text-align: right;
+  font-size: 13px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.row input[type="range"] {
+  width: 180px;
+}
+.select {
+  height: 32px;
+  max-width: 220px;
+  padding: 0 28px 0 12px;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+  font: inherit;
+  cursor: pointer;
+}
+.select option {
+  background: var(--deep);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 400px;
+}
+.chips button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  transition:
+    background-color 0.15s var(--ease),
+    color 0.15s var(--ease);
+}
+.chips button.sel {
+  background: var(--accent);
+  border-color: transparent;
+  color: #000;
+  font-weight: 500;
+}
+.fixed-row {
+  transition: opacity 0.2s var(--ease);
+}
+.fixed-row.off {
+  opacity: 0.4;
+  pointer-events: none;
 }

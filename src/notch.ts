@@ -2,18 +2,35 @@ import "@fontsource-variable/inter";
 
 import { invoke } from "@tauri-apps/api/core";
 import { artworkFor, fallbackPalette, paletteFrom } from "./artwork";
+import { saveCfg } from "./config";
 import type { MediaState } from "./media";
+import {
+  NOTCH_CLOSED_H,
+  NOTCH_KEY,
+  NOTCH_OPEN_H,
+  NOTCH_TABS,
+  loadNotch,
+  type NotchCfg,
+  type NotchTab as Tab,
+} from "./notch-config";
 
-/** Blob sizes in logical px; they match #notch's sizes in notch.css. Every tab shares one size,
- *  so switching tabs never shrinks the panel out from under the mouse. */
-const SIZE = { closed: [200, 34], open: [600, 172], toast: [440, 62] } as const;
-const TABS = ["home", "music", "calendar", "system"] as const;
-type Tab = (typeof TABS)[number];
-const TITLES: Record<Tab, string> = { home: "Home", music: "Music", calendar: "Calendar", system: "System" };
-/** Hovering this long opens the panel, so passing over the top edge doesn't. */
-const OPEN_DELAY_MS = 140;
+let cfg: NotchCfg = loadNotch();
+/** Blob sizes in logical px (before the scale setting); they match #notch's sizes in notch.css.
+ *  Every tab shares one size, so switching tabs never shrinks the panel out from under the mouse. */
+const SIZE = {
+  get closed() {
+    return [cfg.pillWidth, NOTCH_CLOSED_H] as const;
+  },
+  get open() {
+    return [cfg.openWidth, NOTCH_OPEN_H] as const;
+  },
+  toast: [440, 62] as const,
+};
+const TITLES = Object.fromEntries(NOTCH_TABS.map((t) => [t.id, t.name])) as Record<Tab, string>;
+/** The tabs you've switched on, in their fixed order. */
+const tabs = () => NOTCH_TABS.map((t) => t.id).filter((id) => cfg.tabs[id]);
 /** Hold the larger hit area until the close animation is mostly done. */
-const CLOSE_MS = 250;
+const closeMs = () => 250 / cfg.speed;
 
 const el = document.getElementById("notch")!;
 const $ = <T extends Element = HTMLElement>(sel: string) => el.querySelector<T>(sel)!;
@@ -27,8 +44,15 @@ let open = false;
 let enabled = localStorage.getItem("notch") !== "off";
 let openTimer = 0;
 let closeTimer = 0;
-const saved = localStorage.getItem("notch-tab") as Tab;
-let tab: Tab = TABS.includes(saved) ? saved : "home";
+let hoverClose = 0;
+const firstTab = (): Tab => {
+  const list = tabs();
+  const want = cfg.startTab === "last" ? (localStorage.getItem("notch-tab") as Tab) : cfg.startTab;
+  return list.includes(want) ? want : (list[0] ?? "home");
+};
+let tab: Tab = firstTab();
+
+const timeFmt = () => new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit", hour12: !cfg.clock24 });
 
 const fmt = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -37,12 +61,23 @@ const fmt = (ms: number) => {
 
 /** Shows or hides the native window. It never resizes: that's what flickered. */
 function place() {
-  if (inApp) invoke("notch_place", { visible: enabled && (!!state || toastShown) }).catch(console.error);
+  if (inApp)
+    invoke("notch_place", { ...placement(), visible: enabled && (cfg.alwaysShow || !!state || toastShown) }).catch(
+      console.error,
+    );
 }
+
+/** The window is sized for the open panel at the chosen scale. */
+const placement = () => ({
+  width: cfg.openWidth + 24,
+  height: NOTCH_OPEN_H + 20,
+  zoom: cfg.scale,
+  monitor: cfg.monitor,
+});
 
 /** Tells the app which part of the window should catch the mouse. */
 function hit(size: readonly [number, number]) {
-  if (inApp) invoke("notch_hit", { width: size[0], height: size[1] }).catch(console.error);
+  if (inApp) invoke("notch_hit", { width: size[0] * cfg.scale, height: size[1] * cfg.scale }).catch(console.error);
 }
 
 function setOpen(on: boolean) {
@@ -52,15 +87,22 @@ function setOpen(on: boolean) {
     hit(SIZE.open);
     replay();
     refreshSystem();
-  } else closeTimer = window.setTimeout(() => !open && hit(toastShown ? SIZE.toast : SIZE.closed), CLOSE_MS);
+    drawCalendar();
+  } else closeTimer = window.setTimeout(() => !open && hit(toastShown ? SIZE.toast : SIZE.closed), closeMs());
+  syncSampler();
+  wake();
 }
 el.addEventListener("mouseenter", () => {
   clearTimeout(closeTimer);
-  if (!open) openTimer = window.setTimeout(() => setOpen(true), OPEN_DELAY_MS);
+  clearTimeout(hoverClose);
+  if (!open && cfg.trigger === "hover") openTimer = window.setTimeout(() => setOpen(true), cfg.openDelay);
 });
 el.addEventListener("mouseleave", () => {
   clearTimeout(openTimer);
-  if (open) setOpen(false);
+  if (open && !dropping) hoverClose = window.setTimeout(() => setOpen(false), cfg.closeDelay);
+});
+el.addEventListener("click", () => {
+  if (!open && cfg.trigger === "click") setOpen(true);
 });
 
 /** Restarts the cards' staggered entrance on the visible page; `dir` slides them in from that side. */
@@ -73,7 +115,8 @@ function replay(dir = 0) {
 }
 
 function setTab(t: Tab) {
-  const dir = Math.sign(TABS.indexOf(t) - TABS.indexOf(tab));
+  const list = tabs();
+  const dir = Math.sign(list.indexOf(t) - list.indexOf(tab));
   const changed = t !== tab;
   tab = t;
   localStorage.setItem("notch-tab", t);
@@ -84,14 +127,18 @@ function setTab(t: Tab) {
     // The highlight pill slides under the chosen tab.
     if (b.dataset.tab === t) $(".tab-pill").style.transform = `translateX(${b.offsetLeft}px)`;
   }
+  if (t === "files") renderShelf();
   if (changed && open) replay(dir);
   if (open) refreshSystem();
+  syncSampler();
 }
 $$<HTMLButtonElement>(".tabs button").forEach((b) => (b.onclick = () => setTab(b.dataset.tab as Tab)));
-setTab(tab);
 
 // Swipe left / right (touchpad, touch screen or a mouse drag) to change tab.
-const step = (by: number) => setTab(TABS[Math.min(TABS.length - 1, Math.max(0, TABS.indexOf(tab) + by))]);
+const step = (by: number) => {
+  const list = tabs();
+  setTab(list[Math.min(list.length - 1, Math.max(0, list.indexOf(tab) + by))]);
+};
 let swipe = 0;
 let swipeLock = 0;
 el.addEventListener(
@@ -120,7 +167,6 @@ window.addEventListener("pointerup", (e) => {
 
 // Windows notifications: the pill stretches to show one for a few seconds
 type Toast = { app: string; icon: string | null; title: string; body: string };
-const TOAST_MS = 5000;
 let toastShown = false;
 let toastTimer = 0;
 function showToast(t: Toast) {
@@ -135,18 +181,18 @@ function showToast(t: Toast) {
   void el.offsetWidth; // restart the entrance if one is already showing
   el.classList.add("toasting");
   if (!open) hit(SIZE.toast);
-  if (inApp && !state) invoke("notch_place", { visible: enabled }).catch(console.error);
+  if (inApp && !state) invoke("notch_place", { ...placement(), visible: enabled }).catch(console.error);
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     toastShown = false;
     el.classList.remove("toasting");
-    if (!open) window.setTimeout(() => !open && !toastShown && hit(SIZE.closed), CLOSE_MS);
+    if (!open) window.setTimeout(() => !open && !toastShown && hit(SIZE.closed), closeMs());
     place();
-  }, TOAST_MS);
+  }, cfg.toastSeconds * 1000);
 }
 
 // Home: focus timer
-const FOCUS_MS = 25 * 60_000;
+let FOCUS_MS = cfg.focusMinutes * 60_000;
 let focusLeft = FOCUS_MS;
 let focusEnd = 0; // when running: the moment it finishes
 function focusTick() {
@@ -193,7 +239,7 @@ function drawHands() {
   const s = d.getSeconds() + d.getMilliseconds() / 1000;
   const m = d.getMinutes() + s / 60;
   const h = (d.getHours() % 12) + m / 60;
-  $(".hand.s").setAttribute("transform", `rotate(${s * 6} 50 50)`);
+  if (cfg.secondsHand) $(".hand.s").setAttribute("transform", `rotate(${s * 6} 50 50)`);
   $(".hand.m").setAttribute("transform", `rotate(${m * 6} 50 50)`);
   $(".hand.h").setAttribute("transform", `rotate(${h * 30} 50 50)`);
 }
@@ -201,15 +247,17 @@ function drawHands() {
 // Calendar
 function drawCalendar() {
   const now = new Date();
-  $(".today-time").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const key = now.toDateString();
+  $(".today-time").textContent = timeFmt().format(now);
+  const key = `${now.toDateString()}|${cfg.weekStart}`;
   const month = $(".month");
   if (month.dataset.day === key) return;
   month.dataset.day = key;
   const first = new Date(now.getFullYear(), now.getMonth(), 1);
   const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const lead = (first.getDay() + 6) % 7; // weeks start on Monday
-  const names = ["M", "T", "W", "T", "F", "S", "S"].map((d) => `<b>${d}</b>`).join("");
+  const lead = (first.getDay() + (cfg.weekStart ? 6 : 0)) % 7;
+  const names = (cfg.weekStart ? ["M", "T", "W", "T", "F", "S", "S"] : ["S", "M", "T", "W", "T", "F", "S"])
+    .map((d) => `<b>${d}</b>`)
+    .join("");
   const cells =
     Array.from({ length: lead }, () => "<i></i>").join("") +
     Array.from({ length: days }, (_, d) => {
@@ -227,8 +275,6 @@ function isoWeek(d: Date) {
   t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
   return Math.ceil(((+t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
 }
-drawCalendar();
-setInterval(drawCalendar, 1000);
 
 // System: CPU history and memory
 type Stats = { cpu: number; memory: number; memoryUsedGb: number; memoryTotalGb: number };
@@ -236,13 +282,13 @@ const HISTORY = 60;
 const cpuHistory: number[] = [];
 let readStats: () => Promise<Stats | undefined> = async () =>
   inApp ? invoke<Stats>("system_stats").catch((e) => (console.error(e), undefined)) : undefined;
-/** Sampled every second whether open or not, so the CPU line has history the moment you look. */
+/** Sampled once a second, but only while the System page is in front. */
 async function sample() {
+  if (!open || tab !== "system") return;
   const s = await readStats();
   if (!s) return;
   cpuHistory.push(s.cpu);
   if (cpuHistory.length > HISTORY) cpuHistory.shift();
-  if (!open || tab !== "system") return;
   $(".cpu .stat-val").textContent = `${Math.round(s.cpu * 100)}%`;
   $(".mem .stat-val").textContent = `${Math.round(s.memory * 100)}%`;
   $<HTMLElement>(".meter div").style.width = `${s.memory * 100}%`;
@@ -255,7 +301,11 @@ async function sample() {
 function refreshSystem() {
   void sample();
 }
-setInterval(sample, 1000);
+let sampler = 0;
+const syncSampler = () => {
+  clearInterval(sampler);
+  sampler = open && tab === "system" ? window.setInterval(sample, 1000) : 0;
+};
 
 $(".gear").addEventListener("click", () => {
   if (inApp) invoke("open_settings").catch(console.error);
@@ -296,18 +346,39 @@ function showTrack(s: MediaState | null, getArt: (isCurrent: () => boolean) => P
   $(".source-name").textContent = s ? appName(s.source) : "";
   const arts = $$<HTMLImageElement>(".art-src");
   arts.forEach((a) => a.removeAttribute("src"));
-  document.documentElement.style.setProperty("--accent", fallbackPalette().accent);
+  artUrl = null;
+  recolour();
   if (!s) return;
-  getArt(() => mine === seq).then(async (url) => {
+  getArt(() => mine === seq).then((url) => {
     if (mine !== seq || !url) return;
     arts.forEach((a) => (a.src = url));
-    const p = await paletteFrom(url).catch(fallbackPalette);
-    if (mine === seq) document.documentElement.style.setProperty("--accent", p.accent);
+    artUrl = url;
+    recolour();
   });
+}
+
+/** The notch has its own colour choice, apart from the lyrics. */
+let artUrl: string | null = null;
+let colourSeq = 0;
+async function recolour() {
+  const mine = ++colourSeq;
+  const p = artUrl
+    ? await paletteFrom(artUrl, "notch").catch(() => fallbackPalette("notch"))
+    : fallbackPalette("notch");
+  if (mine === colourSeq) document.documentElement.style.setProperty("--accent", p.accent);
 }
 
 const fills = $$(".fill-src");
 const knob = $(".knob");
+let frame = 0;
+let slow = 0;
+let lastCalendar = 0;
+/** Open: every frame. Closed: only the hairline of progress, a few times a second. */
+function wake() {
+  cancelAnimationFrame(frame);
+  clearTimeout(slow);
+  frame = requestAnimationFrame(tick);
+}
 function tick() {
   if (state) {
     const p = pos();
@@ -324,10 +395,126 @@ function tick() {
       drawHands();
       focusTick();
     }
-  }
-  requestAnimationFrame(tick);
+    if (tab === "calendar" && performance.now() - lastCalendar > 1000) {
+      lastCalendar = performance.now();
+      drawCalendar();
+    }
+    frame = requestAnimationFrame(tick);
+  } else slow = window.setTimeout(wake, state?.playing && cfg.pillProgress ? 250 : 1000);
 }
-requestAnimationFrame(tick);
+wake();
+
+// Files: drop things on the notch to keep them one hover away.
+type Shelved = { path: string; name: string };
+const SHELF_KEY = "notch-files";
+const SHELF_MAX = 40;
+let shelf: Shelved[] = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(SHELF_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+})();
+const fileIcons = new Map<string, string | null>();
+let dropping = false;
+const X_ICON = '<svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
+const FIND_ICON = '<svg viewBox="0 0 12 12"><circle cx="5" cy="5" r="3"/><path d="M7.5 7.5L10.5 10.5"/></svg>';
+
+function saveShelf() {
+  saveCfg(SHELF_KEY, shelf);
+  renderShelf();
+}
+function addFiles(paths: string[]) {
+  const fresh = paths.filter((p) => !shelf.some((f) => f.path === p));
+  shelf = [...fresh.map((path) => ({ path, name: path.split(/[\\/]/).pop() || path })), ...shelf].slice(0, SHELF_MAX);
+  saveShelf();
+}
+function renderShelf() {
+  $(".shelf").classList.toggle("empty", !shelf.length);
+  $(".shelf-count").textContent = shelf.length ? `${shelf.length} on the shelf` : "Drop files here";
+  $<HTMLElement>("#shelf-clear").hidden = !shelf.length;
+  $(".shelf-list").replaceChildren(
+    ...shelf.map((f) => {
+      const item = document.createElement("div");
+      item.className = "file";
+      item.title = f.path;
+      item.innerHTML = `<img alt="" /><span></span><button class="find" aria-label="Show in folder">${FIND_ICON}</button><button class="x" aria-label="Remove">${X_ICON}</button>`;
+      item.querySelector("span")!.textContent = f.name;
+      const img = item.querySelector("img")!;
+      const known = fileIcons.get(f.path);
+      if (known) img.src = known;
+      else if (known === undefined && inApp)
+        invoke<string | null>("file_icon", { path: f.path })
+          .then((url) => {
+            fileIcons.set(f.path, url);
+            if (url) img.src = url;
+          })
+          .catch(() => fileIcons.set(f.path, null));
+      item.onclick = (e) => {
+        const btn = (e.target as Element).closest("button");
+        if (btn?.classList.contains("x")) {
+          shelf = shelf.filter((x) => x.path !== f.path);
+          saveShelf();
+        } else if (btn?.classList.contains("find")) invoke("reveal_path", { path: f.path }).catch(console.error);
+        else invoke("open_path", { path: f.path }).catch(console.error);
+      };
+      return item;
+    }),
+  );
+}
+$("#shelf-clear").onclick = () => {
+  shelf = [];
+  saveShelf();
+};
+// A mouse wheel scrolls the shelf sideways.
+$(".shelf-list").addEventListener(
+  "wheel",
+  (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    e.preventDefault();
+    $(".shelf-list").scrollLeft += e.deltaY;
+  },
+  { passive: false },
+);
+
+/** Applies the notch settings (Settings → Notch & dock) to this page. */
+function applyCfg() {
+  const st = el.style;
+  st.setProperty("--pill-w", `${cfg.pillWidth}px`);
+  st.setProperty("--open-w", `${cfg.openWidth}px`);
+  st.setProperty("--radius", `${cfg.radius}px`);
+  st.setProperty("--alpha", String(cfg.opacity));
+  st.setProperty("--wash", String(cfg.wash));
+  st.setProperty("--speed", String(cfg.speed));
+  st.setProperty("--scale", String(cfg.scale));
+  el.classList.toggle("no-art", !cfg.pillArt);
+  el.classList.toggle("no-pill-eq", !cfg.pillEq);
+  el.classList.toggle("no-progress", !cfg.pillProgress);
+  $$<HTMLButtonElement>(".tabs button").forEach((b) => (b.hidden = !cfg.tabs[b.dataset.tab as Tab]));
+  $(".hand.s").style.display = cfg.secondsHand ? "" : "none";
+  FOCUS_MS = cfg.focusMinutes * 60_000;
+  if (!focusEnd) focusLeft = FOCUS_MS;
+  $(".month").dataset.day = "";
+  drawCalendar();
+  focusTick();
+  setTab(tabs().includes(tab) ? tab : firstTab());
+  hit(open ? SIZE.open : toastShown ? SIZE.toast : SIZE.closed);
+  place();
+}
+window.addEventListener("storage", (e) => {
+  if (e.key === NOTCH_KEY) {
+    cfg = loadNotch();
+    applyCfg();
+  } else if (e.key === "colours-notch") recolour();
+  else if (e.key === SHELF_KEY) {
+    try {
+      shelf = JSON.parse(e.newValue ?? "[]");
+    } catch {
+      shelf = [];
+    }
+    renderShelf();
+  }
+});
 
 async function startApp() {
   const { listen } = await import("@tauri-apps/api/event");
@@ -340,11 +527,28 @@ async function startApp() {
     if (changed) showTrack(s, (isCurrent) => artworkFor(trackId(s!), isCurrent));
     if (wasShown !== !!s) place();
   });
-  // The lyrics window re-shares its colours when the fixed-colour setting changes.
-  listen<{ accent: string }>("palette", ({ payload }) =>
-    document.documentElement.style.setProperty("--accent", payload.accent),
-  );
-  listen<Toast>("toast", ({ payload }) => enabled && showToast(payload));
+  listen<Toast>("toast", ({ payload }) => enabled && cfg.toasts && showToast(payload));
+  // Files dragged over the notch open the shelf; letting go drops them on it.
+  const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+  const endDrop = () => {
+    dropping = false;
+    el.classList.remove("dragging");
+    if (open && !el.matches(":hover")) setOpen(false);
+  };
+  getCurrentWebview().onDragDropEvent(({ payload }) => {
+    if (!cfg.tabs.files) return;
+    if (payload.type === "enter" || payload.type === "over") {
+      if (dropping) return;
+      dropping = true;
+      clearTimeout(hoverClose);
+      el.classList.add("dragging");
+      setTab("files");
+      setOpen(true);
+    } else if (payload.type === "drop") {
+      addFiles(payload.paths);
+      endDrop();
+    } else endDrop();
+  });
   listen<boolean>("notch-enabled", ({ payload }) => {
     enabled = payload;
     place();
@@ -397,7 +601,7 @@ function finishDemo() {
   for (let i = 0; i < HISTORY; i++) cpuHistory.push(0.25 + 0.15 * Math.sin(i / 4) + 0.08 * Math.sin(i * 1.7));
   const q = new URLSearchParams(location.search);
   const t = q.get("tab") as Tab;
-  if (TABS.includes(t)) setTab(t);
+  if (tabs().includes(t)) setTab(t);
   if (q.has("open")) setOpen(true);
   if (q.has("toast"))
     setTimeout(
@@ -414,5 +618,6 @@ function finishDemo() {
   document.body.style.background = window.top === window ? "#556" : "#232325";
 }
 
+applyCfg();
 if (inApp) startApp();
 else startDemo();

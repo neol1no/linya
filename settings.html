@@ -28,25 +28,26 @@
       <div class="nav-list">
         <span class="nav-pill"></span>
         <button data-page="lyrics" class="on">
-          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13" /></svg>Lyrics style
+          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13" /></svg>Lyrics
         </button>
-        <button data-page="display">
+        <button data-page="player">
           <svg viewBox="0 0 24 24">
-            <rect x="3" y="4" width="18" height="12" rx="2" />
-            <path d="M8 20h8M12 16v4" /></svg
-          >Display &amp; timing
+            <rect x="3" y="5" width="18" height="14" rx="3" />
+            <rect x="6" y="8" width="6" height="6" rx="1" />
+            <path d="M15 9h3M15 12h2" /></svg
+          >Mini player
+        </button>
+        <button data-page="notch">
+          <svg viewBox="0 0 24 24">
+            <path d="M8 3h8v2.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3z" />
+            <rect x="3" y="3" width="18" height="18" rx="5" /></svg
+          >Notch &amp; dock
         </button>
         <button data-page="glow">
           <svg viewBox="0 0 24 24">
             <rect x="3" y="3" width="18" height="18" rx="5" />
             <rect x="7.5" y="7.5" width="9" height="9" rx="2.5" /></svg
           >Edge light
-        </button>
-        <button data-page="notch">
-          <svg viewBox="0 0 24 24">
-            <path d="M8 3h8v2.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3z" />
-            <rect x="3" y="3" width="18" height="18" rx="5" /></svg
-          >Notch player
         </button>
       </div>
 
@@ -74,7 +75,7 @@
     <main>
       <section id="lyrics" class="on">
         <header>
-          <h1>Lyrics style</h1>
+          <h1>Lyrics</h1>
           <p>Hover a style to preview it with what you're playing. Click to use it.</p>
         </header>
         <div class="preview glass">
@@ -104,6 +105,17 @@
           </button>
         </div>
         <div class="card glass">
+          <label class="row">
+            <i class="ico"
+              ><svg viewBox="0 0 24 24">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                <circle cx="12" cy="12" r="3" /></svg
+            ></i>
+            <span><b>Show lyrics</b><small>Same as “Show / hide lyrics” in the tray.</small></span>
+            <input type="checkbox" class="switch" id="lyrics-visible" />
+          </label>
+        </div>
+        <div class="card glass">
           <div class="row">
             <i class="ico"
               ><svg viewBox="0 0 24 24">
@@ -116,8 +128,8 @@
             <span
               ><b>Colours</b
               ><small
-                >Take them from each song's cover, or keep your own everywhere: lyrics, edge light, notch and
-                player.</small
+                >Take them from each song's cover, or keep your own for the lyrics and the edge light. The notch and
+                mini player have theirs on their own pages.</small
               ></span
             >
             <div class="seg" id="colour-mode">
@@ -139,23 +151,7 @@
             </div>
           </div>
         </div>
-      </section>
-
-      <section id="display">
-        <header>
-          <h1>Display &amp; timing</h1>
-          <p>Where the lyrics sit, and how they line up with the song.</p>
-        </header>
         <div class="card glass">
-          <label class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-                <circle cx="12" cy="12" r="3" /></svg
-            ></i>
-            <span><b>Show lyrics</b><small>Same as “Show / hide lyrics” in the tray.</small></span>
-            <input type="checkbox" class="switch" id="lyrics-visible" />
-          </label>
           <div class="row">
             <i class="ico"
               ><svg viewBox="0 0 24 24">
@@ -201,23 +197,6 @@
             >
           </div>
           <div class="screens" id="screens"></div>
-        </div>
-        <div class="card glass">
-          <label class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <rect x="3" y="5" width="18" height="14" rx="3" />
-                <rect x="6" y="8" width="6" height="6" rx="1" />
-                <path d="M15 9h3M15 12h2" /></svg
-            ></i>
-            <span
-              ><b>Mini player</b
-              ><small
-                >A floating cover with controls and lyrics. Drag it anywhere, resize it from its edges.</small
-              ></span
-            >
-            <input type="checkbox" class="switch" id="player-on" />
-          </label>
         </div>
         <div class="card glass">
           <div class="row">
@@ -287,12 +266,35 @@
         <div class="grid two spot" id="glow-styles"></div>
       </section>
 
+      <section id="player">
+        <header>
+          <h1>Mini player</h1>
+          <p>A floating card with the cover, controls and lyrics. Drag it anywhere, resize it from its edges.</p>
+        </header>
+        <div class="card glass">
+          <label class="row">
+            <i class="ico"
+              ><svg viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="14" rx="3" />
+                <rect x="6" y="8" width="6" height="6" rx="1" />
+                <path d="M15 9h3M15 12h2" /></svg
+            ></i>
+            <span><b>Show the mini player</b><small>Appears while something is playing.</small></span>
+            <input type="checkbox" class="switch" id="player-on" />
+          </label>
+        </div>
+        <div class="preview player-stage glass">
+          <iframe data-src="player.html" title="Mini player preview"></iframe>
+        </div>
+        <div id="player-forms"></div>
+      </section>
+
       <section id="notch">
         <header>
-          <h1>Notch player</h1>
+          <h1>Notch &amp; dock</h1>
           <p>
-            A small pill at the top of your main screen. Hover it for music, your day, your system and notifications.
-            Swipe sideways to change tabs.
+            A small pill at the top of a screen. Hover it for music, your day, your system, notifications and a file
+            shelf. Swipe sideways to change tabs, or drop a file on it.
           </p>
         </header>
         <div class="card glass">
@@ -306,7 +308,8 @@
             <input type="checkbox" class="switch" id="notch-on" />
           </label>
         </div>
-        <div class="preview notch-stage glass"><iframe src="notch.html?open" title="Notch preview"></iframe></div>
+        <div class="preview notch-stage glass"><iframe data-src="notch.html?open" title="Notch preview"></iframe></div>
+        <div id="notch-forms"></div>
       </section>
     </main>
   </body>

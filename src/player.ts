@@ -6,6 +6,7 @@ import "./lyric-list.css";
 import { LyricList } from "./lyric-list";
 import type { Lyrics } from "./lyrics/model";
 import type { MediaState } from "./media";
+import { PLAYER_KEY, loadPlayer } from "./player-config";
 
 // Floating mini player. Lyrics come from the lyrics window via localStorage ("now-song").
 const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -16,6 +17,8 @@ const list = new LyricList($(".lyrics"), (ms) => {
   if (inApp) invoke("media_control", { action: "seek", positionMs: Math.max(0, ms - offset) }).catch(console.error);
 });
 
+let cfg = loadPlayer();
+let appWin: import("@tauri-apps/api/window").Window | null = null;
 let state: MediaState | null = null;
 let pos = () => 0;
 let offset = 0;
@@ -40,6 +43,12 @@ function readSong() {
   }
 }
 window.addEventListener("storage", (e) => {
+  if (e.key === PLAYER_KEY) {
+    cfg = loadPlayer();
+    applyCfg();
+    appWin?.setAlwaysOnTop(cfg.onTop).catch(console.error);
+  }
+  if (e.key === "colours-player") recolour();
   if (e.key === "now-song") readSong();
   if (e.key === "offsets" && state) offset = readOffset(state);
 });
@@ -57,16 +66,49 @@ async function showTrack(s: MediaState | null, art: (isCurrent: () => boolean) =
   $(".title").textContent = s?.title ?? "";
   $(".artist").textContent = s?.artist ?? "";
   for (const img of [$<HTMLImageElement>(".art"), $<HTMLImageElement>(".bg-art")]) img.removeAttribute("src");
+  artUrl = null;
+  recolour();
   if (!s) return;
   const url = await art(() => mine === seq);
   if (!url || mine !== seq) return;
   $<HTMLImageElement>(".art").src = url;
   $<HTMLImageElement>(".bg-art").src = url;
-  const p = await paletteFrom(url).catch(fallbackPalette);
-  if (mine === seq) document.documentElement.style.setProperty("--accent", p.accent);
+  artUrl = url;
+  recolour();
 }
 
+/** The mini player has its own colour choice, apart from the lyrics. */
+let artUrl: string | null = null;
+let colourSeq = 0;
+async function recolour() {
+  const mine = ++colourSeq;
+  const p = artUrl
+    ? await paletteFrom(artUrl, "player").catch(() => fallbackPalette("player"))
+    : fallbackPalette("player");
+  if (mine === colourSeq) document.documentElement.style.setProperty("--accent", p.accent);
+}
+
+/** Applies the mini player settings (Settings → Mini player). */
+function applyCfg() {
+  const st = card.style;
+  st.setProperty("--radius", `${cfg.radius}px`);
+  st.setProperty("--op", String(cfg.opacity));
+  st.setProperty("--blur", `${cfg.blur}px`);
+  st.setProperty("--font", String(cfg.fontScale));
+  card.classList.toggle("hide-lyrics", !cfg.lyrics);
+  card.classList.toggle("hide-progress", !cfg.progress);
+  card.classList.toggle("hide-controls", !cfg.controls);
+  card.classList.toggle("no-backdrop", !cfg.coverBackdrop);
+}
+applyCfg();
+
+/** False while the window is hidden (nothing playing): then there's nothing to draw. */
+let shown = !inApp;
+let flip = false;
 function tick() {
+  if (!shown) return void setTimeout(() => requestAnimationFrame(tick), 500);
+  // Paused: every other frame is plenty.
+  if (state && !state.playing && (flip = !flip)) return void requestAnimationFrame(tick);
   const now = performance.now();
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -97,12 +139,12 @@ $(".track").addEventListener("click", (e) => {
 });
 
 async function startApp() {
-  const { listen } = await import("@tauri-apps/api/event");
   const { getCurrentWindow, PhysicalPosition, PhysicalSize } = await import("@tauri-apps/api/window");
   const { onMedia, positionMs, trackId } = await import("./media");
   const win = getCurrentWindow();
+  appWin = win;
+  win.setAlwaysOnTop(cfg.onTop).catch(console.error);
   pos = positionMs;
-  let enabled = localStorage.getItem("player") === "on";
 
   // Comes back where you left it, at the size you left it.
   try {
@@ -140,14 +182,10 @@ async function startApp() {
     win.startResizeDragging("SouthEast").catch(console.error);
   });
 
-  const place = () => (enabled && state ? win.show() : win.hide()).catch(console.error);
-  listen<{ accent: string }>("palette", ({ payload }) =>
-    document.documentElement.style.setProperty("--accent", payload.accent),
-  );
-  listen<boolean>("player-enabled", ({ payload }) => {
-    enabled = payload;
-    place();
-  });
+  const place = () => {
+    shown = !!state;
+    return (shown ? win.show() : win.hide()).catch(console.error);
+  };
   readSong();
   onMedia((s, changed) => {
     const was = !!state;
@@ -179,7 +217,7 @@ async function startDemo() {
   card.classList.add("playing");
   showLyrics(DEMO.lyrics);
   showTrack(state, async () => DEMO.art);
-  document.body.style.background = "#3a3f4a";
+  if (window.top === window) document.body.style.background = "#3a3f4a";
 }
 
 if (inApp) startApp();
