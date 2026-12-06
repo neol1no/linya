@@ -48,7 +48,8 @@ export const kugou: Provider = {
     };
     if (!d.content) return null;
     if (d.contenttype === 2) {
-      return { source: "Kugou", plain: new TextDecoder().decode(fromBase64(d.content)) };
+      const text = new TextDecoder().decode(fromBase64(d.content));
+      return /\[\d+:\d+/.test(text) ? { source: "Kugou", synced: text } : { source: "Kugou", plain: text };
     }
     const krc = decryptKrc(fromBase64(d.content));
     return { source: "Kugou", synced: krcToQrc(krc), format: "qrc" };

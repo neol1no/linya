@@ -22,8 +22,14 @@ function isHeader(text: string, o: ParseOpts): boolean {
   return tn === title || (tn.includes(title) && !!artist && tn.includes(artist));
 }
 
+/** Failed decryption and wrong charsets leave replacement or control characters behind. */
+function garbled(text: string): boolean {
+  return /[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text);
+}
+
 /** Parses any synced format and fills in word timing when the source only has lines. */
 export function parseSynced(text: string, durationMs: number, source: string, opts: ParseOpts = {}): Lyrics | null {
+  if (garbled(text)) return null;
   const raw =
     opts.format === "qrc"
       ? parseQRC(text, durationMs || 0, { title: opts.title ?? "", artist: opts.artist ?? "" })
@@ -56,9 +62,11 @@ export function parseSynced(text: string, durationMs: number, source: string, op
 
 /** Plain lyrics: no timing, so spread the lines evenly over the song. */
 export function parsePlain(text: string, durationMs: number, source: string): Lyrics | null {
+  if (garbled(text)) return null;
   const rows = text
     .split(/\r?\n/)
-    .map((s) => s.trim())
+    // Timestamps and [ar:…] tags aren't lyrics, in case a source sends LRC as plain text.
+    .map((s) => s.replace(/\[\d+:\d+(?:[.:]\d+)?\]|^\[[a-z]+:[^\]]*\]/gi, "").trim())
     .filter(Boolean);
   if (!rows.length) return null;
   const step = durationMs ? durationMs / rows.length : 3500;

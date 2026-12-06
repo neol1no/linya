@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint, MonitorFromWindow};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, IPersistFile, STGM_READ,
 };
@@ -21,9 +22,9 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LWIN, keybd_event};
 use windows::Win32::UI::Shell::{IShellLinkW, ShellExecuteW, ShellLink};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, HWND_TOPMOST, IsIconic, IsWindowVisible,
-    SW_MINIMIZE, SW_RESTORE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, HWND_TOPMOST, IsIconic, IsWindowVisible, SW_HIDE,
+    SW_MINIMIZE, SW_RESTORE, SW_SHOWNA, SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SetForegroundWindow, SetWindowPos, ShowWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 use windows::core::{HSTRING, Interface, PWSTR, w};
@@ -346,9 +347,49 @@ pub fn start_menu() {
 
 /// Slides the bar up while the cursor rests on the bottom edge of the lyrics screen,
 /// and away again shortly after it leaves.
+/// Native taskbars we hid, so they can be put back.
+static HIDDEN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+
+/// Windows' own taskbar sits above the lyrics screen. While the stand-in owns that
+/// screen (`area`), hide the native bar on it; with `None`, put back what we hid.
+fn sync_native_bar(area: Option<(i32, i32, i32, i32)>) {
+    let mut hidden = HIDDEN.lock().unwrap();
+    let Some((x, y, w, h)) = area else {
+        for hw in hidden.drain(..) {
+            unsafe { _ = ShowWindow(HWND(hw as _), SW_SHOWNA) };
+        }
+        return;
+    };
+    unsafe {
+        let screen = MonitorFromPoint(
+            POINT {
+                x: x + w / 2,
+                y: y + h / 2,
+            },
+            MONITOR_DEFAULTTONEAREST,
+        );
+        for class in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
+            let mut prev = None;
+            while let Ok(hw) = FindWindowExW(None, prev, class, None) {
+                prev = Some(hw);
+                if IsWindowVisible(hw).as_bool() && MonitorFromWindow(hw, MONITOR_DEFAULTTONEAREST) == screen {
+                    _ = ShowWindow(hw, SW_HIDE);
+                    hidden.push(hw.0 as isize);
+                }
+            }
+        }
+    }
+}
+
+/// Call on exit so a quit never leaves the native bar hidden.
+pub fn restore_native_bar() {
+    sync_native_bar(None);
+}
+
 pub fn spawn_reveal(app: AppHandle) {
     std::thread::spawn(move || {
         let mut shown = false;
+        let mut tick = 0u32;
         let mut left_at: Option<Instant> = None;
         loop {
             std::thread::sleep(Duration::from_millis(30));
@@ -356,6 +397,11 @@ pub fn spawn_reveal(app: AppHandle) {
                 continue;
             };
             let area = *app.state::<Taskbar>().area.lock().unwrap();
+            // Once a second; Explorer can bring its bar back (display changes, restarts).
+            tick = tick.wrapping_add(1);
+            if tick % 33 == 1 || (area.is_none() && !HIDDEN.lock().unwrap().is_empty()) {
+                sync_native_bar(area);
+            }
             let Some((x, y, w, h)) = area else {
                 if shown {
                     shown = false;
