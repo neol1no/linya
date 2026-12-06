@@ -9,8 +9,12 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{
+    DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION, DWM_TNP_VISIBLE, DWMWA_CLOAKED,
+    DwmGetWindowAttribute, DwmQueryThumbnailSourceSize, DwmRegisterThumbnail, DwmUnregisterThumbnail,
+    DwmUpdateThumbnailProperties,
+};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint, MonitorFromWindow};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, IPersistFile, STGM_READ,
@@ -23,11 +27,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{KEYBD_EVENT_FLAGS, KEYEVENTF_K
 use windows::Win32::UI::Shell::{IShellLinkW, ShellExecuteW, ShellLink};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, HWND_TOPMOST, IsIconic, IsWindowVisible, SW_HIDE,
-    SW_MINIMIZE, SW_RESTORE, SW_SHOWNA, SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetForegroundWindow, SetWindowPos, ShowWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, HWND_TOPMOST, IsIconic, IsWindowVisible,
+    PostMessageW, SW_HIDE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNA, SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos, ShowWindow, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, w};
+
+/// Room above the bar for the hover previews, in logical px.
+pub const PREVIEW_H: f64 = 190.0;
 
 #[derive(Clone)]
 struct Pin {
@@ -53,6 +60,10 @@ pub struct Taskbar {
     pins: Mutex<Option<(SystemTime, Vec<Pin>)>>,
     /// The last app window in front that wasn't ours (clicking our bar takes the focus).
     last_front: AtomicIsize,
+    /// The hover preview's area on screen (physical px): the bar stays up while the cursor is on it.
+    pub preview: Mutex<Option<(i32, i32, i32, i32)>>,
+    /// Live DWM thumbnails in the bar's window.
+    thumbs: Mutex<Vec<isize>>,
 }
 
 /// One button: an app, pinned or not, with its open windows.
@@ -64,6 +75,8 @@ pub struct Group {
     /// The shortcut to start it from, if it's pinned.
     pin: Option<String>,
     windows: Vec<isize>,
+    /// Their titles, in the same order (for the hover previews).
+    titles: Vec<String>,
     /// The window of this app that's in front, if any.
     front: Option<isize>,
 }
@@ -250,6 +263,7 @@ pub fn list(tb: &Taskbar) -> Vec<Group> {
             icon: p.icon,
             pin: Some(p.lnk),
             windows: vec![],
+            titles: vec![],
             front: None,
         })
         .collect();
@@ -287,6 +301,7 @@ pub fn list(tb: &Taskbar) -> Vec<Group> {
                     icon,
                     pin: None,
                     windows: vec![],
+                    titles: vec![],
                     front: None,
                 });
                 groups.len() - 1
@@ -294,9 +309,10 @@ pub fn list(tb: &Taskbar) -> Vec<Group> {
         };
         let g = &mut groups[idx];
         if g.windows.is_empty() {
-            g.title = title;
+            g.title = title.clone();
         }
         g.windows.push(hwnd);
+        g.titles.push(title);
         if hwnd == active {
             g.front = Some(hwnd);
         }
@@ -362,6 +378,62 @@ pub fn shell_open(verb: &str, file: &str, args: Option<&str>) {
     }
 }
 
+/// A window to preview: where its live thumbnail goes, in client px of the bar's window.
+#[derive(serde::Deserialize)]
+pub struct Thumb {
+    pub hwnd: isize,
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+/// Shows live thumbnails of other windows inside `host` (DWM draws them over the page), each
+/// fitted into its box without stretching. An empty list clears them.
+pub fn set_thumbs(tb: &Taskbar, host: HWND, items: &[Thumb]) {
+    let mut live = tb.thumbs.lock().unwrap();
+    for t in live.drain(..) {
+        unsafe { _ = DwmUnregisterThumbnail(t) };
+    }
+    for it in items {
+        unsafe {
+            let Ok(t) = DwmRegisterThumbnail(host, HWND(it.hwnd as _)) else {
+                continue;
+            };
+            let (mut x, mut y, mut w, mut h) = (it.x, it.y, it.w, it.h);
+            if let Ok(src) = DwmQueryThumbnailSourceSize(t)
+                && src.cx > 0
+                && src.cy > 0
+            {
+                let k = (w as f64 / src.cx as f64).min(h as f64 / src.cy as f64).min(1.0);
+                let (fw, fh) = ((src.cx as f64 * k) as i32, (src.cy as f64 * k) as i32);
+                (x, y, w, h) = (x + (w - fw) / 2, y + (h - fh) / 2, fw, fh);
+            }
+            let props = DWM_THUMBNAIL_PROPERTIES {
+                dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY,
+                rcDestination: RECT {
+                    left: x,
+                    top: y,
+                    right: x + w,
+                    bottom: y + h,
+                },
+                opacity: 255,
+                fVisible: true.into(),
+                ..Default::default()
+            };
+            _ = DwmUpdateThumbnailProperties(t, &props);
+            live.push(t);
+        }
+    }
+}
+
+/// Asks a window to close, as its own close button would.
+pub fn close(hwnd: isize) {
+    unsafe {
+        _ = PostMessageW(Some(HWND(hwnd as _)), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
+}
+
 /// Native taskbars we hid, so they can be put back.
 static HIDDEN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
@@ -406,6 +478,7 @@ pub fn spawn_reveal(app: AppHandle) {
         let mut shown = false;
         let mut tick = 0u32;
         let mut left_at: Option<Instant> = None;
+        let mut ignoring: Option<bool> = None;
         loop {
             let area = *app.state::<Taskbar>().area.lock().unwrap();
             // No bar to reveal (not in full-screen mode): look only now and then.
@@ -431,6 +504,12 @@ pub fn spawn_reveal(app: AppHandle) {
                 continue;
             }
             let over_x = pt.x >= x && pt.x < x + w;
+            let on_preview = app
+                .state::<Taskbar>()
+                .preview
+                .lock()
+                .unwrap()
+                .is_some_and(|(px, py, pw, ph)| pt.x >= px && pt.x < px + pw && pt.y >= py && pt.y < py + ph);
             if !shown {
                 if over_x && pt.y >= y + h - 3 && pt.y < y + h && !crate::fullscreen::app_has_cursor() {
                     shown = true;
@@ -453,13 +532,23 @@ pub fn spawn_reveal(app: AppHandle) {
                     }
                     let _ = bar.emit_to("taskbar", "reveal", true);
                 }
-            } else if over_x && pt.y >= y - h / 4 {
+            } else if on_preview || over_x && pt.y >= y - h / 4 {
                 left_at = None;
             } else if left_at.get_or_insert_with(Instant::now).elapsed() > Duration::from_millis(400) {
                 shown = false;
                 let _ = bar.emit_to("taskbar", "reveal", false);
                 std::thread::sleep(Duration::from_millis(220)); // let it slide away
                 let _ = bar.hide();
+            }
+            // The window is taller than the bar, to hold the previews: only the bar and a preview take the mouse.
+            if shown {
+                let inside = on_preview || over_x && pt.y >= y && pt.y < y + h;
+                if ignoring != Some(!inside) {
+                    ignoring = Some(!inside);
+                    let _ = bar.set_ignore_cursor_events(!inside);
+                }
+            } else {
+                ignoring = None;
             }
         }
     });
