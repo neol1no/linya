@@ -1007,3 +1007,44 @@ input[type="range"]::-webkit-slider-thumb {
   opacity: 0.4;
   pointer-events: none;
 }
+
+/* Updates: one line above the now-playing card. */
+.upd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 8px;
+  padding: 8px 8px 0;
+  border-top: 1px solid var(--line);
+}
+.upd-line {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.upd-line:hover {
+  color: var(--text);
+}
+.upd-line.new {
+  color: var(--accent);
+  font-weight: 500;
+}
+.switch.small {
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+}
+.switch.small::after {
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+}
+.switch.small:checked::after {
+  transform: translateX(12px);
+}

@@ -5,8 +5,10 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { artworkFor } from "./artwork";
 import { loadSettings, type Style } from "./settings";
 import { GLOW_STYLES, loadGlow, type GlowSettings } from "./glow-settings";
-import { NOTCH_KEY, NOTCH_TABS, loadNotch } from "./notch-config";
+import { MODULE_NAMES, NOTCH_KEY, NOTCH_TABS, loadNotch, type HomeModule } from "./notch-config";
 import { PLAYER_KEY, loadPlayer } from "./player-config";
+import { getVersion } from "@tauri-apps/api/app";
+import { checkNow, readState, setUpdatesEnabled, updatesEnabled, type Update } from "./updates";
 import { card, colourCard, remarkSegs } from "./settings-forms";
 
 const inApp = "__TAURI_INTERNALS__" in window;
@@ -429,6 +431,36 @@ const markGlow = () =>
   glowGrid.querySelectorAll<HTMLElement>(".tile").forEach((t) => t.classList.toggle("sel", t.dataset.v === glow.style));
 markGlow();
 
+// updates: one line in the sidebar; click it to check, or to open the release when there's a new one
+const updStatus = $("#update-status");
+const updOn = $<HTMLInputElement>("#updates-on");
+let updUrl = "";
+let updCurrent = "";
+const showUpdate = (u: Update | null | undefined) => {
+  updUrl = u?.url ?? "";
+  updStatus.classList.toggle("new", !!u);
+  updStatus.textContent = u ? `${u.version} available · get it` : `Linya ${updCurrent} · up to date`;
+};
+updOn.checked = updatesEnabled();
+updOn.onchange = () => setUpdatesEnabled(updOn.checked);
+if (inApp)
+  void getVersion().then((v) => {
+    updCurrent = v;
+    showUpdate(readState()?.found);
+  });
+else updStatus.textContent = "Linya · up to date";
+updStatus.onclick = async () => {
+  if (updUrl) return void call("open_url", { url: updUrl });
+  updStatus.textContent = "Checking…";
+  try {
+    const { current, update } = await checkNow();
+    updCurrent = current;
+    showUpdate(update);
+  } catch {
+    updStatus.textContent = "Couldn't reach GitHub";
+  }
+};
+
 // stand-in taskbar (full-screen mode)
 const taskbarOn = $<HTMLInputElement>("#taskbar-on");
 taskbarOn.checked = localStorage.getItem("taskbar") !== "off";
@@ -601,8 +633,45 @@ card(notchForms, NOTCH_KEY, notchCfg, [
     step: 50,
     show: (v) => `${v} ms`,
   },
+  {
+    type: "select",
+    key: "gameKey",
+    label: "In full-screen games",
+    hint: "A game that has the cursor blocks the notch. Hold this key and it works anyway (it stays usable until you move off it).",
+    icon: "hand",
+    options: [
+      { v: "ctrl", label: "Hold Ctrl" },
+      { v: "alt", label: "Hold Alt" },
+      { v: "shift", label: "Hold Shift" },
+      { v: "off", label: "Never" },
+    ],
+  },
 ]);
 card(notchForms, NOTCH_KEY, notchCfg, [
+  {
+    type: "select",
+    key: "look",
+    label: "Style",
+    hint: "What the dock is made of.",
+    icon: "drop",
+    options: [
+      { v: "solid", label: "Solid black" },
+      { v: "glass", label: "Liquid glass" },
+      { v: "tinted", label: "Tinted" },
+      { v: "graphite", label: "Graphite" },
+    ],
+  },
+  {
+    type: "range",
+    key: "opacity",
+    label: "Opacity",
+    hint: "Let the desktop show through. Works with every style.",
+    icon: "eye",
+    min: 0.2,
+    max: 1,
+    step: 0.05,
+    show: (v) => `${Math.round(v * 100)}%`,
+  },
   {
     type: "range",
     key: "scale",
@@ -648,17 +717,6 @@ card(notchForms, NOTCH_KEY, notchCfg, [
   },
   {
     type: "range",
-    key: "opacity",
-    label: "Opacity",
-    hint: "Let the desktop show through.",
-    icon: "eye",
-    min: 0.5,
-    max: 1,
-    step: 0.05,
-    show: (v) => `${Math.round(v * 100)}%`,
-  },
-  {
-    type: "range",
     key: "wash",
     label: "Colour wash",
     hint: "How strongly the cover tints it.",
@@ -679,7 +737,47 @@ card(notchForms, NOTCH_KEY, notchCfg, [
     show: (v) => `${v.toFixed(1)}×`,
   },
 ]);
+const modOpts = (ids: HomeModule[]) => ids.map((v) => ({ v, label: MODULE_NAMES[v] }));
 card(notchForms, NOTCH_KEY, notchCfg, [
+  {
+    type: "select",
+    key: "homeA",
+    label: "Home: wide card",
+    hint: "The Home tab is three slots. Pick what goes in each; a card can only be used once.",
+    icon: "tabs",
+    options: modOpts(["now", "system", "volume", "digital", "focus", "battery", "date"]),
+  },
+  {
+    type: "select",
+    key: "homeB",
+    label: "Home: middle card",
+    icon: "tabs",
+    options: modOpts(["focus", "system", "battery", "volume", "digital", "date", "analog", "none"]),
+  },
+  {
+    type: "select",
+    key: "homeC",
+    label: "Home: small card",
+    icon: "tabs",
+    options: modOpts(["analog", "date", "battery", "digital", "none"]),
+  },
+]);
+card(notchForms, NOTCH_KEY, notchCfg, [
+  {
+    type: "select",
+    key: "pillText",
+    label: "Text in the pill",
+    hint: "Shown between the cover and the level meter.",
+    icon: "text",
+    options: [
+      { v: "none", label: "Nothing" },
+      { v: "title", label: "Song title" },
+      { v: "artist", label: "Artist" },
+      { v: "clock", label: "Clock" },
+      { v: "clockdate", label: "Clock and date, alternating" },
+      { v: "focus", label: "Focus countdown" },
+    ],
+  },
   { type: "toggle", key: "pillArt", label: "Cover in the pill", icon: "dot" },
   { type: "toggle", key: "pillEq", label: "Level meter in the pill", icon: "dot" },
   { type: "toggle", key: "pillProgress", label: "Progress line in the pill", icon: "dot" },
@@ -715,6 +813,13 @@ card(notchForms, NOTCH_KEY, notchCfg, [
     key: "toasts",
     label: "Show notifications",
     hint: "Windows notifications stretch the pill for a moment.",
+    icon: "bell",
+  },
+  {
+    type: "toggle",
+    key: "trackToast",
+    label: "Announce new songs",
+    hint: "A short “now playing” notice when the song changes.",
     icon: "bell",
   },
   { type: "range", key: "toastSeconds", label: "Notification time", icon: "bell", min: 2, max: 12, step: 1, show: sec },
