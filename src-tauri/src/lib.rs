@@ -11,10 +11,10 @@ use media::Artwork;
 use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
@@ -101,6 +101,9 @@ struct Layout {
     rect: Option<(i32, i32, u32, u32)>,
 }
 
+/// Set while you've switched the lyrics off; a re-layout (say, the taskbar toggle) must not bring them back.
+static LYRICS_OFF: AtomicBool = AtomicBool::new(false);
+
 /// Places the lyrics window. Returns `(chosen monitor index, monitor count)`.
 #[tauri::command]
 async fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), String> {
@@ -163,10 +166,14 @@ async fn apply_layout(app: AppHandle, layout: Layout) -> Result<(usize, usize), 
             .load(std::sync::atomic::Ordering::Relaxed),
     )
     .map_err(e)?;
-    win.show().map_err(e)?;
+    let lyrics_off = LYRICS_OFF.load(Ordering::Relaxed);
+    if !lyrics_off {
+        win.show().map_err(e)?;
+    }
     // Full-screen lyrics cover Windows' taskbar on that screen, so bring our own (if wanted).
+    // With the lyrics off nothing covers it, so the native one stays.
     let tb = app.state::<taskbar::Taskbar>();
-    if layout.mode == "stage" && tb.on.load(std::sync::atomic::Ordering::Relaxed) {
+    if layout.mode == "stage" && !lyrics_off && tb.on.load(std::sync::atomic::Ordering::Relaxed) {
         let bar = spawn_window(&app, "taskbar").map_err(e)?;
         // Placed here, hidden; taskbar::spawn_reveal shows it when the cursor reaches the bottom edge.
         let h = (48.0 * mon.scale_factor()) as u32;
@@ -595,6 +602,9 @@ fn show_settings(app: &AppHandle) -> tauri::Result<()> {
         return w.set_focus();
     }
     tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+        .additional_browser_args(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=1",
+        )
         .title("Linya")
         .inner_size(1000.0, 720.0)
         .min_inner_size(760.0, 540.0)
@@ -610,25 +620,22 @@ fn lyrics_visible(app: AppHandle, visible: Option<bool>) -> bool {
     let Some(w) = app.get_webview_window("overlay") else {
         return false;
     };
-    match visible {
-        Some(true) => {
-            let _ = w.show();
-        }
-        Some(false) => {
-            let _ = w.hide();
-        }
-        None => {}
+    if let Some(on) = visible {
+        set_lyrics(&app, &w, on);
     }
     w.is_visible().unwrap_or(false)
 }
 
+/// Shows or hides the lyrics, and asks the page to lay out again so the stand-in taskbar follows.
+fn set_lyrics(app: &AppHandle, w: &WebviewWindow, on: bool) {
+    LYRICS_OFF.store(!on, Ordering::Relaxed);
+    let _ = if on { w.show() } else { w.hide() };
+    let _ = app.emit("taskbar-enabled", ());
+}
+
 fn toggle_overlay(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("overlay") {
-        if w.is_visible().unwrap_or(false) {
-            let _ = w.hide();
-        } else {
-            let _ = w.show();
-        }
+        set_lyrics(app, &w, !w.is_visible().unwrap_or(false));
     }
 }
 
