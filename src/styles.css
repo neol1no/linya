@@ -21,10 +21,22 @@ body {
 #app {
   position: relative;
   height: 100%;
-  transition: opacity 0.6s ease;
+  transition:
+    opacity 0.6s ease,
+    visibility 0s;
 }
+/* Fully hidden: no painting, and the endless background animations stop too. */
 #app.hidden {
   opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.6s ease,
+    visibility 0s 0.6s;
+}
+#app.hidden *,
+#app.hidden *::before,
+#app.hidden *::after {
+  animation-play-state: paused !important;
 }
 
 /* stage background (full-screen mode only) */

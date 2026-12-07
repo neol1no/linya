@@ -332,12 +332,17 @@ function aurora(I: number) {
 }
 
 // loop
+const quiet = () => latest.level < 0.01 && sm.level < 0.01 && sparks.length === 0;
+let lastDraw = 0;
 let last = performance.now();
 let running = false;
 
 function frame(now: number) {
   // Schedule first, so one bad frame can never stop the loop.
   if (running) requestAnimationFrame(frame);
+  // Silence: the glow has faded, so draw only a few frames a second until sound returns.
+  if (quiet() && now - lastDraw < 100) return;
+  lastDraw = now;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   time += dt;
