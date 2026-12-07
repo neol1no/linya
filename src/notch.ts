@@ -656,9 +656,12 @@ async function startApp() {
     el.classList.remove("dragging");
     if (open && !el.matches(":hover")) setOpen(false);
   };
+  // Windows sends a "leave" whenever the pointer crosses the pill's edge mid-drag, so wait to see if it comes back.
+  let leaveTimer = 0;
   getCurrentWebview().onDragDropEvent(({ payload }) => {
     if (!cfg.tabs.files) return;
     if (payload.type === "enter" || payload.type === "over") {
+      clearTimeout(leaveTimer);
       if (dropping) return;
       dropping = true;
       clearTimeout(hoverClose);
@@ -667,8 +670,9 @@ async function startApp() {
       setOpen(true);
     } else if (payload.type === "drop") {
       addFiles(payload.paths);
+      clearTimeout(leaveTimer);
       endDrop();
-    } else endDrop();
+    } else leaveTimer = window.setTimeout(endDrop, 1500);
   });
   listen<boolean>("notch-enabled", ({ payload }) => {
     enabled = payload;
