@@ -95,6 +95,42 @@ if (inApp)
     $("#win-close").onclick = () => w.close();
   });
 
+/** Option pages are split into groups; a bar of tabs shows one group at a time and remembers the last one. */
+function makeGroups(host: HTMLElement, defs: (readonly [string, string])[]) {
+  return Object.fromEntries(
+    defs.map(([id, name]) => {
+      const g = Object.assign(document.createElement("div"), { className: "tabgroup" });
+      Object.assign(g.dataset, { g: id, name });
+      host.append(g);
+      return [id, g];
+    }),
+  ) as Record<string, HTMLElement>;
+}
+function groupTabs(bar: HTMLElement, scope: HTMLElement, key: string, onShow?: (id: string) => void) {
+  const groups = [...scope.querySelectorAll<HTMLElement>(".tabgroup")];
+  const show = (id: string) => {
+    for (const e of [...bar.querySelectorAll<HTMLElement>("button"), ...groups])
+      e.classList.toggle("sel", e.dataset.g === id);
+    remarkSegs(scope); // segmented controls measure themselves only while shown
+    onShow?.(id);
+    try {
+      localStorage.setItem(key, id);
+    } catch {}
+  };
+  for (const g of groups) {
+    const b = Object.assign(document.createElement("button"), { textContent: g.dataset.name });
+    b.dataset.g = g.dataset.g;
+    b.onclick = () => show(g.dataset.g!);
+    bar.append(b);
+  }
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(key);
+  } catch {}
+  show(groups.some((g) => g.dataset.g === saved) ? saved! : groups[0].dataset.g!);
+  return show;
+}
+
 // pages
 const navPill = $(".nav-pill");
 const moveNavPill = (b: HTMLElement) => (navPill.style.transform = `translateY(${b.offsetTop}px)`);
@@ -121,7 +157,7 @@ function syncFrames(page: HTMLElement) {
   for (const f of document.querySelectorAll<HTMLIFrameElement>("main iframe")) {
     const want = page.contains(f);
     if (f.id === "style-preview") {
-      if (want) {
+      if (want && $("#lyrics .tabgroup.sel").dataset.g === "style") {
         previewing = null;
         showPreview(settings.style);
       } else {
@@ -479,13 +515,17 @@ playerOn.onchange = () => {
 };
 const playerForms = $("#player-forms");
 const playerCfg = loadPlayer();
+const playerGroups = makeGroups(playerForms, [
+  ["card", "On the card"],
+  ["look", "Look"],
+]);
 colourCard(
-  playerForms,
+  playerGroups.look,
   "player",
   "Colours",
   "Take them from each song's cover, or keep your own. Separate from the lyrics.",
 );
-card(playerForms, PLAYER_KEY, playerCfg, [
+card(playerGroups.card, PLAYER_KEY, playerCfg, [
   { type: "toggle", key: "lyrics", label: "Lyrics", hint: "Show the scrolling lyrics on the card.", icon: "text" },
   { type: "toggle", key: "controls", label: "Controls", hint: "Previous, play and next.", icon: "hand" },
   { type: "toggle", key: "progress", label: "Progress bar", hint: "Elapsed time and the seek bar.", icon: "clock" },
@@ -498,7 +538,7 @@ card(playerForms, PLAYER_KEY, playerCfg, [
   },
   { type: "toggle", key: "onTop", label: "Always on top", hint: "Stay above your other windows.", icon: "pin" },
 ]);
-card(playerForms, PLAYER_KEY, playerCfg, [
+card(playerGroups.look, PLAYER_KEY, playerCfg, [
   {
     type: "range",
     key: "opacity",
@@ -542,6 +582,7 @@ card(playerForms, PLAYER_KEY, playerCfg, [
     show: (v) => `${v} px`,
   },
 ]);
+groupTabs($("#player-tabs"), playerForms, "player-group");
 
 // notch & dock
 const notchOn = $<HTMLInputElement>("#notch-on");
@@ -551,6 +592,17 @@ notchOn.onchange = () => {
   send("notch-enabled", notchOn.checked);
 };
 const notchForms = $("#notch-forms");
+// The options are split into a few groups; the bar above the list switches between them.
+const notchGroups = makeGroups(notchForms, [
+  ["look", "Look"],
+  ["behave", "Behaviour"],
+  ["home", "Home"],
+  ["pill", "Pill"],
+  ["alerts", "Alerts & files"],
+]);
+/** A small heading above a card. */
+const heading = (host: HTMLElement, text: string) =>
+  host.append(Object.assign(document.createElement("h3"), { textContent: text }));
 const notchCfg = loadNotch();
 const sec = (v: number) => `${v.toFixed(v < 10 && v % 1 ? 1 : 0)} s`;
 const screenOptions = async () => {
@@ -560,13 +612,15 @@ const screenOptions = async () => {
     ...list.map((m, i) => ({ v: i, label: `Screen ${i + 1} · ${m.w} × ${m.h}${m.primary ? " · Main" : ""}` })),
   ];
 };
+heading(notchGroups.look, "Colours");
 colourCard(
-  notchForms,
+  notchGroups.look,
   "notch",
   "Colours",
   "Take them from each song's cover, or keep your own. Separate from the lyrics.",
 );
-card(notchForms, NOTCH_KEY, notchCfg, [
+heading(notchGroups.behave, "Tabs & screen");
+card(notchGroups.behave, NOTCH_KEY, notchCfg, [
   {
     type: "chips",
     key: "tabs",
@@ -599,7 +653,8 @@ card(notchForms, NOTCH_KEY, notchCfg, [
     icon: "eye",
   },
 ]);
-card(notchForms, NOTCH_KEY, notchCfg, [
+heading(notchGroups.behave, "Opening");
+card(notchGroups.behave, NOTCH_KEY, notchCfg, [
   {
     type: "seg",
     key: "trigger",
@@ -647,7 +702,8 @@ card(notchForms, NOTCH_KEY, notchCfg, [
     ],
   },
 ]);
-card(notchForms, NOTCH_KEY, notchCfg, [
+heading(notchGroups.look, "Shape & size");
+card(notchGroups.look, NOTCH_KEY, notchCfg, [
   {
     type: "select",
     key: "look",
@@ -738,11 +794,12 @@ card(notchForms, NOTCH_KEY, notchCfg, [
   },
 ]);
 const modOpts = (ids: HomeModule[]) => ids.map((v) => ({ v, label: MODULE_NAMES[v] }));
-card(notchForms, NOTCH_KEY, notchCfg, [
+heading(notchGroups.home, "Home cards");
+card(notchGroups.home, NOTCH_KEY, notchCfg, [
   {
     type: "select",
     key: "homeA",
-    label: "Home: wide card",
+    label: "Wide card",
     hint: "The Home tab is three slots. Pick what goes in each; a card can only be used once.",
     icon: "tabs",
     options: modOpts(["now", "system", "volume", "digital", "focus", "battery", "date"]),
@@ -750,19 +807,20 @@ card(notchForms, NOTCH_KEY, notchCfg, [
   {
     type: "select",
     key: "homeB",
-    label: "Home: middle card",
+    label: "Middle card",
     icon: "tabs",
     options: modOpts(["focus", "system", "battery", "volume", "digital", "date", "analog", "none"]),
   },
   {
     type: "select",
     key: "homeC",
-    label: "Home: small card",
+    label: "Small card",
     icon: "tabs",
     options: modOpts(["analog", "date", "battery", "digital", "none"]),
   },
 ]);
-card(notchForms, NOTCH_KEY, notchCfg, [
+heading(notchGroups.pill, "The closed pill");
+card(notchGroups.pill, NOTCH_KEY, notchCfg, [
   {
     type: "select",
     key: "pillText",
@@ -782,7 +840,8 @@ card(notchForms, NOTCH_KEY, notchCfg, [
   { type: "toggle", key: "pillEq", label: "Level meter in the pill", icon: "dot" },
   { type: "toggle", key: "pillProgress", label: "Progress line in the pill", icon: "dot" },
 ]);
-card(notchForms, NOTCH_KEY, notchCfg, [
+heading(notchGroups.home, "Clock & timer");
+card(notchGroups.home, NOTCH_KEY, notchCfg, [
   { type: "toggle", key: "clock24", label: "24-hour clock", icon: "clock" },
   {
     type: "seg",
@@ -807,7 +866,8 @@ card(notchForms, NOTCH_KEY, notchCfg, [
     show: (v) => `${v} min`,
   },
 ]);
-card(notchForms, NOTCH_KEY, notchCfg, [
+heading(notchGroups.alerts, "Notifications & shelf");
+card(notchGroups.alerts, NOTCH_KEY, notchCfg, [
   {
     type: "toggle",
     key: "toasts",
@@ -832,6 +892,14 @@ card(notchForms, NOTCH_KEY, notchCfg, [
     run: () => localStorage.setItem("notch-files", "[]"),
   },
 ]);
+
+groupTabs($("#notch-tabs"), notchForms, "notch-group");
+groupTabs($("#lyrics-tabs"), $("#lyrics"), "lyrics-group", (id) => {
+  if (id === "screen") loadScreens(); // the screen map can only size itself while shown
+  if (id === "style") return showPreview(settings.style);
+  previewing = null; // the live preview only runs while it's on screen
+  preview.src = "about:blank";
+});
 
 // follow the album colour and what's playing
 const applyAccent = (accent: string) => document.documentElement.style.setProperty("--accent", accent);

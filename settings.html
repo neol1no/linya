@@ -27,28 +27,58 @@
       </div>
       <div class="nav-list">
         <span class="nav-pill"></span>
-        <button data-page="lyrics" class="on">
-          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13" /></svg>Lyrics
-        </button>
-        <button data-page="player">
-          <svg viewBox="0 0 24 24">
-            <rect x="3" y="5" width="18" height="14" rx="3" />
-            <rect x="6" y="8" width="6" height="6" rx="1" />
-            <path d="M15 9h3M15 12h2" /></svg
-          >Mini player
-        </button>
-        <button data-page="notch">
-          <svg viewBox="0 0 24 24">
-            <path d="M8 3h8v2.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3z" />
-            <rect x="3" y="3" width="18" height="18" rx="5" /></svg
-          >Notch &amp; dock
-        </button>
-        <button data-page="glow">
-          <svg viewBox="0 0 24 24">
-            <rect x="3" y="3" width="18" height="18" rx="5" />
-            <rect x="7.5" y="7.5" width="9" height="9" rx="2.5" /></svg
-          >Edge light
-        </button>
+        <div class="nav-item">
+          <button data-page="lyrics" class="on">
+            <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13" /></svg>Lyrics
+          </button>
+          <input
+            type="checkbox"
+            class="switch small"
+            id="lyrics-visible"
+            title="Show lyrics"
+            aria-label="Show lyrics"
+          />
+        </div>
+        <div class="nav-item">
+          <button data-page="player">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="5" width="18" height="14" rx="3" />
+              <rect x="6" y="8" width="6" height="6" rx="1" />
+              <path d="M15 9h3M15 12h2" /></svg
+            >Mini player
+          </button>
+          <input
+            type="checkbox"
+            class="switch small"
+            id="player-on"
+            title="Show the mini player"
+            aria-label="Show the mini player"
+          />
+        </div>
+        <div class="nav-item">
+          <button data-page="notch">
+            <svg viewBox="0 0 24 24">
+              <path d="M8 3h8v2.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3z" />
+              <rect x="3" y="3" width="18" height="18" rx="5" /></svg
+            >Notch &amp; dock
+          </button>
+          <input
+            type="checkbox"
+            class="switch small"
+            id="notch-on"
+            title="Show the notch"
+            aria-label="Show the notch"
+          />
+        </div>
+        <div class="nav-item">
+          <button data-page="glow">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="3" width="18" height="18" rx="5" />
+              <rect x="7.5" y="7.5" width="9" height="9" rx="2.5" /></svg
+            >Edge light
+          </button>
+          <input type="checkbox" class="switch small" id="glow-on" title="Edge light" aria-label="Edge light" />
+        </div>
       </div>
 
       <div class="upd">
@@ -86,162 +116,157 @@
       <section id="lyrics" class="on">
         <header>
           <h1>Lyrics</h1>
-          <p>Hover a style to preview it with what you're playing. Click to use it.</p>
         </header>
-        <div class="preview glass">
-          <iframe id="style-preview" title="Style preview"></iframe>
-          <div class="caption">
-            <div><b id="preview-name"></b><span id="preview-about"></span></div>
-            <div class="caption-end">
-              <em id="preview-badge">In use</em>
-              <button class="arrange-btn" id="arrange" title="">
-                <svg viewBox="0 0 24 24">
-                  <path
-                    d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"
-                  />
-                </svg>
-                <span>Arrange</span>
-              </button>
+        <div class="subtabs" id="lyrics-tabs"></div>
+        <div class="tabgroup" data-g="style" data-name="Style">
+          <div class="preview glass">
+            <iframe id="style-preview" title="Style preview"></iframe>
+            <div class="caption">
+              <div><b id="preview-name"></b><span id="preview-about"></span></div>
+              <div class="caption-end">
+                <em id="preview-badge">In use</em>
+                <button class="arrange-btn" id="arrange" title="">
+                  <svg viewBox="0 0 24 24">
+                    <path
+                      d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"
+                    />
+                  </svg>
+                  <span>Arrange</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="carousel">
+            <button class="car-btn" data-dir="-1" aria-label="Previous styles">
+              <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
+            </button>
+            <div class="car-track" id="styles"></div>
+            <button class="car-btn" data-dir="1" aria-label="More styles">
+              <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
+            </button>
+          </div>
+          <div class="card glass">
+            <div class="row">
+              <i class="ico"
+                ><svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9" />
+                  <circle cx="8.5" cy="10" r="1.3" />
+                  <circle cx="12" cy="7.5" r="1.3" />
+                  <circle cx="15.5" cy="10" r="1.3" />
+                  <path d="M12 21a2.5 2.5 0 0 1 0-5h1.5a2.5 2.5 0 0 0 0-5" /></svg
+              ></i>
+              <span
+                ><b>Colours</b
+                ><small
+                  >Take them from each song's cover, or keep your own for the lyrics and the edge light. The notch and
+                  mini player have theirs on their own pages.</small
+                ></span
+              >
+              <div class="seg" id="colour-mode">
+                <span class="seg-pill"></span>
+                <button data-v="cover">From cover</button>
+                <button data-v="fixed">Fixed</button>
+              </div>
+            </div>
+            <div class="row" id="fixed-row">
+              <i class="ico"
+                ><svg viewBox="0 0 24 24">
+                  <path d="M4 20l4-1 10-10-3-3L5 16z" />
+                  <path d="M13.5 7.5l3 3" /></svg
+              ></i>
+              <span><b>Your colours</b><small>Main colour, and a second for gradients and the edge light.</small></span>
+              <div class="swatches">
+                <input type="color" id="colour-a" aria-label="Main colour" />
+                <input type="color" id="colour-b" aria-label="Second colour" />
+              </div>
             </div>
           </div>
         </div>
-        <div class="carousel">
-          <button class="car-btn" data-dir="-1" aria-label="Previous styles">
-            <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
-          </button>
-          <div class="car-track" id="styles"></div>
-          <button class="car-btn" data-dir="1" aria-label="More styles">
-            <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
-          </button>
-        </div>
-        <div class="card glass">
-          <label class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-                <circle cx="12" cy="12" r="3" /></svg
-            ></i>
-            <span><b>Show lyrics</b><small>Same as “Show / hide lyrics” in the tray.</small></span>
-            <input type="checkbox" class="switch" id="lyrics-visible" />
-          </label>
-        </div>
-        <div class="card glass">
-          <div class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="9" />
-                <circle cx="8.5" cy="10" r="1.3" />
-                <circle cx="12" cy="7.5" r="1.3" />
-                <circle cx="15.5" cy="10" r="1.3" />
-                <path d="M12 21a2.5 2.5 0 0 1 0-5h1.5a2.5 2.5 0 0 0 0-5" /></svg
-            ></i>
-            <span
-              ><b>Colours</b
-              ><small
-                >Take them from each song's cover, or keep your own for the lyrics and the edge light. The notch and
-                mini player have theirs on their own pages.</small
-              ></span
-            >
-            <div class="seg" id="colour-mode">
-              <span class="seg-pill"></span>
-              <button data-v="cover">From cover</button>
-              <button data-v="fixed">Fixed</button>
+        <div class="tabgroup" data-g="screen" data-name="Screen">
+          <div class="card glass">
+            <div class="row">
+              <i class="ico"
+                ><svg viewBox="0 0 24 24">
+                  <rect x="3" y="4" width="18" height="14" rx="2" />
+                  <path d="M7 14h10" /></svg
+              ></i>
+              <span
+                ><b>Show as</b
+                ><small>Full-screen sits behind your windows like a wallpaper; overlay floats on top.</small></span
+              >
+              <div class="seg" id="mode">
+                <span class="seg-pill"></span>
+                <button data-v="stage">Full-screen</button>
+                <button data-v="overlay">Overlay</button>
+              </div>
             </div>
-          </div>
-          <div class="row" id="fixed-row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <path d="M4 20l4-1 10-10-3-3L5 16z" />
-                <path d="M13.5 7.5l3 3" /></svg
-            ></i>
-            <span><b>Your colours</b><small>Main colour, and a second for gradients and the edge light.</small></span>
-            <div class="swatches">
-              <input type="color" id="colour-a" aria-label="Main colour" />
-              <input type="color" id="colour-b" aria-label="Second colour" />
+            <label class="row">
+              <i class="ico"
+                ><svg viewBox="0 0 24 24">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="M3 16h18M7 18h1M10 18h1" /></svg
+              ></i>
+              <span
+                ><b>Taskbar in full-screen</b
+                ><small
+                  >Full-screen lyrics cover Windows' taskbar on that screen; this puts a simple one back.</small
+                ></span
+              >
+              <input type="checkbox" class="switch" id="taskbar-on" />
+            </label>
+            <div class="row screens-row">
+              <i class="ico"
+                ><svg viewBox="0 0 24 24">
+                  <rect x="2" y="5" width="12" height="9" rx="1.5" />
+                  <rect x="10" y="10" width="12" height="9" rx="1.5" /></svg
+              ></i>
+              <span
+                ><b>Monitor</b
+                ><small
+                  >Click a screen to put the lyrics, and the edge light, there. Laid out like Windows' display
+                  settings.</small
+                ></span
+              >
             </div>
+            <div class="screens" id="screens"></div>
           </div>
         </div>
-        <div class="card glass">
-          <div class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <rect x="3" y="4" width="18" height="14" rx="2" />
-                <path d="M7 14h10" /></svg
-            ></i>
-            <span
-              ><b>Show as</b
-              ><small>Full-screen sits behind your windows like a wallpaper; overlay floats on top.</small></span
-            >
-            <div class="seg" id="mode">
-              <span class="seg-pill"></span>
-              <button data-v="stage">Full-screen</button>
-              <button data-v="overlay">Overlay</button>
+        <div class="tabgroup" data-g="timing" data-name="Timing &amp; files">
+          <div class="card glass">
+            <div class="row">
+              <i class="ico"
+                ><svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="13" r="8" />
+                  <path d="M12 9v4l2.5 2.5M9 2h6" /></svg
+              ></i>
+              <span><b>Timing</b><small id="timing-for">If the words run ahead or behind. Saved per song.</small></span>
+              <div class="stepper">
+                <button id="earlier" aria-label="Lyrics earlier">−</button>
+                <output id="offset">0.00 s</output>
+                <button id="later" aria-label="Lyrics later">+</button>
+                <button class="link" id="reset">Reset</button>
+              </div>
             </div>
-          </div>
-          <label class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M3 16h18M7 18h1M10 18h1" /></svg
-            ></i>
-            <span
-              ><b>Taskbar in full-screen</b
-              ><small
-                >Full-screen lyrics cover Windows' taskbar on that screen; this puts a simple one back.</small
-              ></span
-            >
-            <input type="checkbox" class="switch" id="taskbar-on" />
-          </label>
-          <div class="row screens-row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <rect x="2" y="5" width="12" height="9" rx="1.5" />
-                <rect x="10" y="10" width="12" height="9" rx="1.5" /></svg
-            ></i>
-            <span
-              ><b>Monitor</b
-              ><small
-                >Click a screen to put the lyrics, and the edge light, there. Laid out like Windows' display
-                settings.</small
-              ></span
-            >
-          </div>
-          <div class="screens" id="screens"></div>
-        </div>
-        <div class="card glass">
-          <div class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <circle cx="12" cy="13" r="8" />
-                <path d="M12 9v4l2.5 2.5M9 2h6" /></svg
-            ></i>
-            <span><b>Timing</b><small id="timing-for">If the words run ahead or behind. Saved per song.</small></span>
-            <div class="stepper">
-              <button id="earlier" aria-label="Lyrics earlier">−</button>
-              <output id="offset">0.00 s</output>
-              <button id="later" aria-label="Lyrics later">+</button>
-              <button class="link" id="reset">Reset</button>
+            <div class="row">
+              <i class="ico"
+                ><svg viewBox="0 0 24 24">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M20 20l-3.5-3.5" /></svg
+              ></i>
+              <span><b>Wrong lyrics?</b><small>Searches every source again, skipping the saved copy.</small></span>
+              <button class="btn" id="refetch">Search again</button>
             </div>
-          </div>
-          <div class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <circle cx="11" cy="11" r="7" />
-                <path d="M20 20l-3.5-3.5" /></svg
-            ></i>
-            <span><b>Wrong lyrics?</b><small>Searches every source again, skipping the saved copy.</small></span>
-            <button class="btn" id="refetch">Search again</button>
-          </div>
-          <div class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg
-            ></i>
-            <span
-              ><b>Your own lyric files</b
-              ><small>Drop “Artist - Title.lrc” files here to override the search.</small></span
-            >
-            <button class="btn" id="folder">Open folder</button>
+            <div class="row">
+              <i class="ico"
+                ><svg viewBox="0 0 24 24">
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg
+              ></i>
+              <span
+                ><b>Your own lyric files</b
+                ><small>Drop “Artist - Title.lrc” files here to override the search.</small></span
+              >
+              <button class="btn" id="folder">Open folder</button>
+            </div>
           </div>
         </div>
       </section>
@@ -249,18 +274,8 @@
       <section id="glow">
         <header>
           <h1>Edge light</h1>
-          <p>Lights up the edges of the screen your lyrics are on, in time with whatever is playing.</p>
         </header>
         <div class="card glass">
-          <label class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" />
-                <circle cx="12" cy="12" r="4" /></svg
-            ></i>
-            <span><b>Edge light</b><small>Listens to your speakers; nothing is recorded or saved.</small></span>
-            <input type="checkbox" class="switch" id="glow-on" />
-          </label>
           <div class="row">
             <i class="ico"
               ><svg viewBox="0 0 24 24">
@@ -279,46 +294,20 @@
       <section id="player">
         <header>
           <h1>Mini player</h1>
-          <p>A floating card with the cover, controls and lyrics. Drag it anywhere, resize it from its edges.</p>
         </header>
-        <div class="card glass">
-          <label class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <rect x="3" y="5" width="18" height="14" rx="3" />
-                <rect x="6" y="8" width="6" height="6" rx="1" />
-                <path d="M15 9h3M15 12h2" /></svg
-            ></i>
-            <span><b>Show the mini player</b><small>Appears while something is playing.</small></span>
-            <input type="checkbox" class="switch" id="player-on" />
-          </label>
-        </div>
         <div class="preview player-stage glass">
           <iframe data-src="player.html" title="Mini player preview"></iframe>
         </div>
+        <div class="subtabs" id="player-tabs"></div>
         <div id="player-forms"></div>
       </section>
 
       <section id="notch">
         <header>
           <h1>Notch &amp; dock</h1>
-          <p>
-            A small pill at the top of a screen. Hover it for music, your day, your system, notifications and a file
-            shelf. Swipe sideways to change tabs, or drop a file on it.
-          </p>
         </header>
-        <div class="card glass">
-          <label class="row">
-            <i class="ico"
-              ><svg viewBox="0 0 24 24">
-                <path d="M8 3h8v2.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3z" />
-                <rect x="3" y="3" width="18" height="18" rx="5" /></svg
-            ></i>
-            <span><b>Show the notch player</b><small>Hidden automatically when nothing is playing.</small></span>
-            <input type="checkbox" class="switch" id="notch-on" />
-          </label>
-        </div>
         <div class="preview notch-stage glass"><iframe data-src="notch.html?open" title="Notch preview"></iframe></div>
+        <div class="subtabs" id="notch-tabs"></div>
         <div id="notch-forms"></div>
       </section>
     </main>
